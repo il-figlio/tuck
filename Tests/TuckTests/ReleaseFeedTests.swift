@@ -15,7 +15,8 @@ final class ReleaseFeedTests: XCTestCase {
         """.utf8)
         let update = try XCTUnwrap(ReleaseFeed.newerDownload(in: feed, installed: "0.9.0"))
         XCTAssertEqual(update.version, "0.10.0")
-        XCTAssertEqual(update.page.lastPathComponent, "v0.10.0")
+        XCTAssertEqual(update.page.absoluteString, "https://github.com/il-figlio/tuck/releases/tag/v0.10.0")
+        XCTAssertEqual(ReleaseFeed.endpoint.absoluteString, "https://api.github.com/repos/il-figlio/tuck/releases?per_page=30")
         XCTAssertNil(try ReleaseFeed.newerDownload(in: feed, installed: "0.10.0"))
     }
 }

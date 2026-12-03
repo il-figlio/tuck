@@ -13,8 +13,8 @@ public enum ReleaseFeed {
         let assets: [Asset]
     }
 
-    public static let downloadsPage = URL(string: "https://github.com/il-figlio/tuck-downloads/releases")!
-    public static let endpoint = URL(string: "https://api.github.com/repos/il-figlio/tuck-downloads/releases?per_page=30")!
+    public static let downloadsPage = URL(string: "https://github.com/il-figlio/tuck/releases")!
+    public static let endpoint = URL(string: "https://api.github.com/repos/il-figlio/tuck/releases?per_page=30")!
 
     public static func newerDownload(in data: Data, installed: String) throws -> Download? {
         guard let current = version(installed) else { return nil }
