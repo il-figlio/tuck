@@ -1,0 +1,260 @@
+import AppKit
+import TuckCore
+
+final class FrameMemory {
+    private(set) var original: [UInt32: CGRect] = [:]
+
+    func rememberFirst(id: UInt32, frame: CGRect) {
+        if original[id] == nil {
+            original[id] = frame
+        }
+    }
+
+    func restore(_ window: AXUIElement, to frame: CGRect, id: UInt32) {
+        WindowAX.setFrame(window, frame) { [weak self] in
+            self?.original.removeValue(forKey: id)
+        }
+    }
+}
+
+private func tuckDragCallback(
+    _ proxy: CGEventTapProxy,
+    _ type: CGEventType,
+    _ event: CGEvent,
+    _ userInfo: UnsafeMutableRawPointer?
+) -> Unmanaged<CGEvent>? {
+    DragMonitor.sharedReceiver?(type, event)
+    return Unmanaged.passUnretained(event)
+}
+
+final class DragMonitor {
+    fileprivate static var sharedReceiver: ((CGEventType, CGEvent) -> Void)?
+
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    private var announced = false
+    private var zonesShown = false
+    private var lastPreview: CGRect?
+    private var session: Session?
+    private var eventGeneration: UInt64 = 0
+    private let preview = PreviewPanel()
+    private let zones = ZoneOverlay()
+    private let memory: FrameMemory
+    private let model: AppModel
+    var onManualMove: ((UInt32, pid_t) -> Void)?
+
+    init(model: AppModel, memory: FrameMemory) {
+        self.model = model
+        self.memory = memory
+    }
+
+    var isRunning: Bool { tap != nil }
+    private var loggedUnavailable = false
+
+    func start() {
+        guard model.settings.snapByDragging else { stop(); return }
+        guard tap == nil else { return }
+        guard WindowAX.isTrusted(prompt: false) else { return }
+        guard installTap() else {
+            if !loggedUnavailable {
+                loggedUnavailable = true
+                TuckLog.write("drag monitor unavailable")
+            }
+            return
+        }
+        loggedUnavailable = false
+        if !announced {
+            announced = true
+            TuckLog.write("drag monitor started")
+        }
+    }
+
+    private func stop() {
+        eventGeneration &+= 1
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        tap = nil
+        source = nil
+        session = nil
+        zonesShown = false
+        lastPreview = nil
+        preview.hide()
+        zones.hide()
+    }
+
+    func maintain() {
+        guard model.settings.snapByDragging else { stop(); return }
+        guard WindowAX.isTrusted(prompt: false) else { stop(); return }
+        guard let tap else {
+            start()
+            return
+        }
+        if !CGEvent.tapIsEnabled(tap: tap) {
+            CGEvent.tapEnable(tap: tap, enable: true)
+        }
+    }
+
+    private func installTap() -> Bool {
+        let mask = CGEventMask(
+            (1 << CGEventType.leftMouseDown.rawValue)
+                | (1 << CGEventType.leftMouseDragged.rawValue)
+                | (1 << CGEventType.leftMouseUp.rawValue)
+        )
+        let locations: [CGEventTapLocation] = [.cghidEventTap, .cgSessionEventTap]
+        DragMonitor.sharedReceiver = { [weak self] type, event in
+            self?.receive(type: type, event: event)
+        }
+        for location in locations {
+            guard let tap = CGEvent.tapCreate(
+                tap: location,
+                place: .headInsertEventTap,
+                options: .listenOnly,
+                eventsOfInterest: mask,
+                callback: tuckDragCallback,
+                userInfo: nil
+            ) else { continue }
+            let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            CGEvent.tapEnable(tap: tap, enable: true)
+            self.tap = tap
+            self.source = source
+            return true
+        }
+        return false
+    }
+
+    private func receive(type: CGEventType, event: CGEvent) {
+        if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+            if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+            return
+        }
+        guard model.settings.snapByDragging else { return }
+        let raw = event.location
+        let generation = eventGeneration
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.eventGeneration == generation,
+                  self.model.settings.snapByDragging else { return }
+            // Keep down/up ordering: session may not exist until a queued down runs.
+            guard type == .leftMouseDown || self.session != nil else { return }
+            let top = NSScreen.screens.first?.frame.maxY ?? 0
+            let cocoa = CGPoint(x: raw.x, y: top - raw.y)
+            self.handle(type: type, at: cocoa)
+        }
+    }
+
+    private struct Session {
+        let grab: WindowAX.GrabbedWindow
+        let mouseDown: CGPoint
+        var armed: Bool
+        let originalSize: CGSize?
+    }
+
+    private func handle(type: CGEventType, at mouse: CGPoint) {
+        switch type {
+        case .leftMouseDown: mouseDown(at: mouse)
+        case .leftMouseDragged: mouseDragged(at: mouse)
+        case .leftMouseUp: mouseUp(at: mouse)
+        default: break
+        }
+    }
+
+    private func mouseDown(at mouse: CGPoint) {
+        session = nil
+        zonesShown = false
+        lastPreview = nil
+        let settings = model.settings
+        if NSApp.isActive, NSApp.keyWindow?.frame.contains(mouse) == true { return }
+        guard settings.snapByDragging, WindowAX.isTrusted(prompt: false) else { return }
+        guard let grab = WindowAX.grabbedWindow(at: mouse) else { return }
+        if let bundle = grab.bundleID {
+            if bundle == Bundle.main.bundleIdentifier { return }
+            if settings.ignoredBundleIDs.contains(bundle) { return }
+        }
+        session = Session(
+            grab: grab,
+            mouseDown: mouse,
+            armed: false,
+            originalSize: memory.original[grab.windowID]?.size
+        )
+    }
+
+    private func mouseDragged(at mouse: CGPoint) {
+        guard var session else { return }
+        if DragRelease.shouldArm(from: session.mouseDown, to: mouse, alreadyArmed: session.armed) {
+            WindowAX.cancelSnap(windowID: session.grab.windowID)
+            session.armed = true
+            self.session = session
+        }
+        guard session.armed else { return }
+        let settings = model.settings
+        if settings.highlightZones {
+            if !zonesShown {
+                zonesShown = true
+                zones.show(
+                    screens: WindowAX.displays().map(\.frame),
+                    edge: CGFloat(settings.edgeWidth)
+                )
+            }
+        } else if zonesShown {
+            zonesShown = false
+            zones.hide()
+        }
+        if let target = targetFrame(at: mouse) {
+            guard lastPreview != target else { return }
+            lastPreview = target
+            preview.show(frame: target)
+        } else if lastPreview != nil {
+            lastPreview = nil
+            preview.hide()
+        }
+    }
+
+    private func mouseUp(at mouse: CGPoint) {
+        defer {
+            session = nil
+            zonesShown = false
+            lastPreview = nil
+            preview.hide()
+            zones.hide()
+        }
+        guard let session, session.armed else { return }
+        let target = targetFrame(at: mouse)
+        let restore = model.settings.restoreOnDragAway
+        guard target != nil || (restore && session.originalSize != nil) || onManualMove != nil,
+              let releasedFrame = WindowAX.serverFrame(of: session.grab),
+              DragRelease.didMoveWindow(from: session.grab.frame, to: releasedFrame) else { return }
+        onManualMove?(session.grab.windowID, session.grab.pid)
+        DragRelease.perform(
+            target: target, originalSize: session.originalSize,
+            restore: restore,
+            resolve: { WindowAX.element(pid: session.grab.pid, windowID: session.grab.windowID) },
+            snap: { window, target in
+                memory.rememberFirst(id: session.grab.windowID, frame: session.grab.frame)
+                WindowAX.setFrame(window, target)
+                TuckLog.write("drag snap")
+            }, unsnap: { window, originalSize in
+                let current = WindowAX.frame(of: window) ?? releasedFrame
+                memory.restore(window, to: SnapGeometry.unsnapped(current: current, originalSize: originalSize),
+                               id: session.grab.windowID)
+            }
+        )
+    }
+
+    private func targetFrame(at point: CGPoint) -> CGRect? {
+        let settings = model.settings
+        let displays = WindowAX.displays()
+        let edge = CGFloat(settings.edgeWidth)
+        let corner = CGFloat(settings.cornerLength)
+        // Physical screen edges, then the work-area edges under the menu bar and above the Dock.
+        let hit = SnapGeometry.dragTarget(at: point, screens: displays.map(\.frame), edge: edge, corner: corner)
+            ?? SnapGeometry.dragTarget(at: point, screens: displays.map(\.visibleFrame), edge: edge, corner: corner)
+        guard let hit, let command = Catalog.command(for: hit.zone) else { return nil }
+        let visible = displays.first { $0.frame == hit.screen || $0.visibleFrame == hit.screen }?.visibleFrame ?? hit.screen
+        return SnapGeometry.frame(
+            for: command.placement,
+            visible: visible,
+            margin: CGFloat(settings.margin),
+            fitTightly: settings.fitTightly
+        )
+    }
+}
