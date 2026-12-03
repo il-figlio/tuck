@@ -10,8 +10,8 @@ final class FrameMemory {
         }
     }
 
-    func restore(_ window: AXUIElement, to frame: CGRect, id: UInt32) {
-        WindowAX.setFrame(window, frame) { [weak self] in
+    func restore(_ window: AXUIElement, from current: CGRect?, to frame: CGRect, id: UInt32) {
+        WindowAX.setFrame(window, frame, from: current, windowID: id) { [weak self] in
             self?.original.removeValue(forKey: id)
         }
     }
@@ -230,11 +230,11 @@ final class DragMonitor {
             resolve: { WindowAX.element(pid: session.grab.pid, windowID: session.grab.windowID) },
             snap: { window, target in
                 memory.rememberFirst(id: session.grab.windowID, frame: session.grab.frame)
-                WindowAX.setFrame(window, target)
+                WindowAX.setFrame(window, target, from: releasedFrame, windowID: session.grab.windowID)
                 TuckLog.write("drag snap")
             }, unsnap: { window, originalSize in
                 let current = WindowAX.frame(of: window) ?? releasedFrame
-                memory.restore(window, to: SnapGeometry.unsnapped(current: current, originalSize: originalSize),
+                memory.restore(window, from: current, to: SnapGeometry.unsnapped(current: current, originalSize: originalSize),
                                id: session.grab.windowID)
             }
         )

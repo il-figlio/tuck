@@ -54,6 +54,8 @@ public struct HealthSnapshot: Codable, Equatable {
     public internal(set) var trust: HealthTrust = .unknown
     public internal(set) var tapStatus: HealthTapStatus = .unknown
     public internal(set) var counters: [HealthCounter: UInt64] = [:]
+    /// Recognized shortcuts that became obsolete after the tap queued their delivery.
+    public internal(set) var discardedShortcutDeliveries: UInt64?
     public internal(set) var lastMatchedCommand: HealthCommandEvent?
     public internal(set) var lastPlacement: HealthCommandEvent?
     public internal(set) var lastAXOperation: HealthAXEvent?
@@ -111,6 +113,12 @@ public final class HealthCollector: @unchecked Sendable {
     public func recordSpaceman(_ health: SpacemanHealth?) {
         lock.lock(); defer { lock.unlock() }
         state.spaceman = health
+    }
+
+    public func recordDiscardedShortcutDelivery() {
+        lock.lock(); defer { lock.unlock() }
+        let count = state.discardedShortcutDeliveries ?? 0
+        state.discardedShortcutDeliveries = count == UInt64.max ? count : count + 1
     }
 
     public func recordMatchedCommand(_ commandID: UInt32) {

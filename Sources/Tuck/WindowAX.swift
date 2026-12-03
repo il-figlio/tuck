@@ -219,7 +219,7 @@ enum WindowAX {
     static func moveSpacemanWindow(_ window: AXUIElement, to frame: CGRect) {
         guard isTrusted(prompt: false), availableForSpaceman(window) else { return }
         let observation = Observation()
-        apply(window, frame, observation, resizeFirst: true)
+        apply(window, frame, from: nil, observation, resizeFirstWhenUnknown: true)
     }
 
     static func frame(of element: AXUIElement) -> CGRect? {
@@ -231,8 +231,14 @@ enum WindowAX {
     }
 
     private static func frame(of element: AXUIElement, _ observation: Observation?) -> CGRect? {
-        guard let origin = copyPoint(element, kAXPositionAttribute as String, observation),
-              let size = copySize(element, kAXSizeAttribute as String, observation) else { return nil }
+        let names = [kAXPositionAttribute as String, kAXSizeAttribute as String]
+        if let values = pairedAttributes(element, names),
+           let origin = pointValue(values[0]), let size = sizeValue(values[1]) {
+            return cocoaFrame(axOrigin: origin, size: size)
+        }
+        // Some AX implementations only expose these attributes individually.
+        guard let origin = pointValue(copyAttribute(element, names[0], observation)),
+              let size = sizeValue(copyAttribute(element, names[1], observation)) else { return nil }
         return cocoaFrame(axOrigin: origin, size: size)
     }
 
@@ -242,7 +248,8 @@ enum WindowAX {
         retries.cancel(key: "w\(windowID)")
     }
 
-    static func setFrame(_ element: AXUIElement, _ wanted: CGRect, onVerified: (() -> Void)? = nil) {
+    static func setFrame(_ element: AXUIElement, _ wanted: CGRect, from current: CGRect? = nil,
+                         windowID knownID: UInt32? = nil, onVerified: (() -> Void)? = nil) {
         precondition(Thread.isMainThread)
         let observation = Observation()
         guard isTrusted(prompt: false) else {
@@ -250,27 +257,34 @@ enum WindowAX {
             return
         }
         let rect = integral(wanted)
-        let work = beginSnap(element)
-        func resize() {
+        let work = beginSnap(element, knownID: knownID)
+        func resize(from frame: CGRect?) {
             guard isCurrent(work) else { observation.record(.setFrame, .cancelled); return }
-            apply(element, rect, observation)
+            apply(element, rect, from: frame, observation)
             watch(element, rect, work, observation, onVerified: onVerified)
         }
-        if boolAttribute(element, kAXMinimizedAttribute as String) == true {
+        let minimized = kAXMinimizedAttribute as String
+        let fullScreen = "AXFullScreen"
+        let state = pairedAttributes(element, [minimized, fullScreen])
+        func enabled(_ index: Int, _ name: String) -> Bool {
+            if let state, let flag = state[index] as? Bool { return flag }
+            return boolAttribute(element, name) == true
+        }
+        if enabled(0, minimized) {
             observation.observe(AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse))
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2, execute: resize)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { resize(from: nil) }
             return
         }
-        if boolAttribute(element, "AXFullScreen") == true {
+        if enabled(1, fullScreen) {
             observation.observe(AXUIElementSetAttributeValue(element, "AXFullScreen" as CFString, kCFBooleanFalse))
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: resize)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { resize(from: nil) }
             return
         }
-        resize()
+        resize(from: current)
     }
 
-    private static func beginSnap(_ element: AXUIElement) -> SnapRetryController.Ticket {
-        let key = windowID(element).map { "w\($0)" } ?? "e\(CFHash(element))"
+    private static func beginSnap(_ element: AXUIElement, knownID: UInt32?) -> SnapRetryController.Ticket {
+        let key = (knownID ?? windowID(element)).map { "w\($0)" } ?? "e\(CFHash(element))"
         return retries.begin(key: key)
     }
 
@@ -281,13 +295,15 @@ enum WindowAX {
     private static func watch(_ element: AXUIElement, _ wanted: CGRect,
                               _ work: SnapRetryController.Ticket, _ observation: Observation,
                               onVerified: (() -> Void)?) {
+        var observed: CGRect?
         retries.watch(work, schedule: { delay, action in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
         }, matches: {
             guard isTrusted(prompt: false) else { observation.failure = .untrusted; return nil }
-            return frame(of: element, observation).map { matches($0, wanted) }
+            observed = frame(of: element, observation)
+            return observed.map { matches($0, wanted) }
         }, retry: {
-            apply(element, wanted, observation)
+            apply(element, wanted, from: observed, observation)
         }, completion: { result in
             switch result {
             case .matched:
@@ -309,21 +325,19 @@ enum WindowAX {
         )
     }
 
-    private static func apply(_ element: AXUIElement, _ frame: CGRect, _ observation: Observation,
-                              resizeFirst: Bool = false) {
+    private static func apply(_ element: AXUIElement, _ frame: CGRect, from current: CGRect?,
+                              _ observation: Observation, resizeFirstWhenUnknown: Bool = false) {
         var point = axOrigin(for: frame)
         var size = frame.size
         guard let pointValue = AXValueCreate(.cgPoint, &point),
               let sizeValue = AXValueCreate(.cgSize, &size) else { observation.failure = .failed; return }
         let sizeName = kAXSizeAttribute as CFString
         let positionName = kAXPositionAttribute as CFString
-        if resizeFirst {
+        FrameWrite.apply(from: current, to: frame, resizeFirstWhenUnknown: resizeFirstWhenUnknown, position: {
+            observation.observe(AXUIElementSetAttributeValue(element, positionName, pointValue))
+        }, size: {
             observation.observe(AXUIElementSetAttributeValue(element, sizeName, sizeValue))
-        }
-        observation.observe(AXUIElementSetAttributeValue(element, positionName, pointValue))
-        if !resizeFirst {
-            observation.observe(AXUIElementSetAttributeValue(element, sizeName, sizeValue))
-        }
+        })
     }
 
     private static func matches(_ got: CGRect, _ wanted: CGRect) -> Bool {
@@ -418,6 +432,13 @@ enum WindowAX {
         return value as? String ?? ""
     }
 
+    private static func pairedAttributes(_ element: AXUIElement, _ names: [String]) -> [AnyObject]? {
+        var values: CFArray?
+        guard AXUIElementCopyMultipleAttributeValues(element, names as CFArray, [], &values) == .success,
+              let result = values as? [AnyObject], result.count == names.count else { return nil }
+        return result
+    }
+
     private static func copyAttribute(_ element: AXUIElement, _ name: String, _ observation: Observation? = nil) -> CFTypeRef? {
         var value: CFTypeRef?
         let error = AXUIElementCopyAttributeValue(element, name as CFString, &value)
@@ -431,15 +452,15 @@ enum WindowAX {
         return (value as! AXUIElement)
     }
 
-    private static func copyPoint(_ element: AXUIElement, _ name: String, _ observation: Observation? = nil) -> CGPoint? {
-        guard let value = copyAttribute(element, name, observation), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    private static func pointValue(_ value: CFTypeRef?) -> CGPoint? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var point = CGPoint.zero
         guard AXValueGetValue(value as! AXValue, .cgPoint, &point) else { return nil }
         return point
     }
 
-    private static func copySize(_ element: AXUIElement, _ name: String, _ observation: Observation? = nil) -> CGSize? {
-        guard let value = copyAttribute(element, name, observation), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
+    private static func sizeValue(_ value: CFTypeRef?) -> CGSize? {
+        guard let value, CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
         var size = CGSize.zero
         guard AXValueGetValue(value as! AXValue, .cgSize, &size) else { return nil }
         return size

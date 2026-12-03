@@ -71,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.model.reload()
             TuckLog.write("settings reloaded")
         }
+        HotKeyCenter.shared.onDiscardedShortcut = { HealthRuntime.shared.collector.recordDiscardedShortcutDelivery() }
         HotKeyCenter.shared.onHealthEvent = { HealthRuntime.shared.collector.increment($0) }
         HotKeyCenter.shared.register(model.settings)
         HealthRuntime.shared.collector.recordSettingsRevision(try? AgentSettings.revision(of: model.settings))
@@ -318,7 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .restore:
             guard let id, let original = memory.original[id] else { return }
             spaceman.float(id, pid: pid)
-            memory.restore(window, to: original, id: id)
+            memory.restore(window, from: current, to: original, id: id)
         case .center:
             let frame = SnapGeometry.centered(size: current.size, visible: display.visibleFrame, margin: margin, fitTightly: tight)
             apply(window, id: id, pid: pid, from: current, to: frame)
@@ -339,7 +340,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             spaceman.float(id, pid: pid)
             memory.rememberFirst(id: id, frame: from)
         }
-        WindowAX.setFrame(window, to)
+        WindowAX.setFrame(window, to, from: from, windowID: id)
     }
 }
 

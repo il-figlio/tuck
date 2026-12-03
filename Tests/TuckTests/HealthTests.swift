@@ -17,6 +17,18 @@ final class HealthTests: XCTestCase {
         }
     }
 
+    func testDiscardedShortcutDeliveryIsOptionalAndIndependentOfMatches() throws {
+        let c = collector()
+        let before = try JSONEncoder().encode(c.snapshot())
+        XCTAssertNil(try JSONDecoder().decode(HealthSnapshot.self, from: before).discardedShortcutDeliveries)
+        c.recordDiscardedShortcutDelivery()
+        c.recordDiscardedShortcutDelivery()
+        let after = try JSONDecoder().decode(HealthSnapshot.self, from: JSONEncoder().encode(c.snapshot()))
+        XCTAssertEqual(after.discardedShortcutDeliveries, 2)
+        XCTAssertNil(after.counters[.matchedCommands])
+        XCTAssertNil(after.lastMatchedCommand)
+    }
+
     private func collector(at date: Date? = nil) -> HealthCollector {
         HealthCollector(snapshot: HealthSnapshot(pid: 42, executablePath: "/Applications/Tuck.app/Contents/MacOS/Tuck",
             version: "1.0", build: "2", commit: "abc123", now: date ?? now), now: { self.now })

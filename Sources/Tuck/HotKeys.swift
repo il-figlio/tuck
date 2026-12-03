@@ -33,6 +33,7 @@ final class HotKeyCenter {
     // Only the process-lifetime singleton and isolated selfTest may own a tap.
     // selfTest never installs OS registrations and explicitly unregisters.
     private init() {}
+    var onDiscardedShortcut: (() -> Void)?
     var onCommand: ((UInt32, TimeInterval, pid_t) -> Void)?
     var onArrow: ((ShiftOptionArrow) -> Void)?
     /// Delivered on main, only when the privacy-safe status changes.
@@ -207,7 +208,11 @@ final class HotKeyCenter {
         let ticket = generation
         let timestamp = ProcessInfo.processInfo.systemUptime
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.deliveryGeneration == ticket else { return }
+            guard let self else { return }
+            guard self.deliveryGeneration == ticket else {
+                self.onDiscardedShortcut?()
+                return
+            }
             if let arrow { self.onArrow?(arrow) } else if let id { self.onCommand?(id, timestamp, target) }
         }
         return nil
@@ -307,7 +312,22 @@ final class HotKeyCenter {
         while received.count + arrows < 4, Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
+        // A recognized shortcut can become stale while main is busy switching targets.
+        var discarded = 0
+        center.onDiscardedShortcut = { discarded += 1 }
+        let staleConsumed = KeyboardRunLoop.shared.sync {
+            center.keyboardTarget = 123
+            center.commands = [Shortcut(keyCode: 123, carbonModifiers: CarbonMod.control | CarbonMod.option): 1]
+            guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 123, keyDown: true) else { return false }
+            event.flags = [.maskControl, .maskAlternate]
+            return center.receive(type: .keyDown, event: event) == nil
+        }
+        center.updateForeground(target: 321)
+        let staleDeadline = Date().addingTimeInterval(2)
+        while discarded == 0, Date() < staleDeadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
         center.unregister()
-        return routed && received == [1, 1, 2] && arrows == 1
+        return routed && received == [1, 1, 2] && arrows == 1 && staleConsumed && discarded == 1
     }
 }
