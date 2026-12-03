@@ -61,6 +61,8 @@ tuckctl reset
 
 `margin` is 0–48, `edge` is 2–32, and `corner` is 48–280. Switches are `drag`, `restore`, `highlight`, `tight`, and `folds`, each `on` or `off`. A shortcut needs Control, Option, or Command, written as `ctrl+opt+left` or `⌃⌥←`. The `folds` switch enables Shift–Option–Arrow layout cycling.
 
+The Codex preference **Reduce snap animation in Codex** is off by default. Enable it in Preferences or with `tuckctl set codexsnap on`; `tuckctl set codexsnap off` restores the default. For a snap that both moves and resizes a Codex window, Tuck briefly switches off that app’s enhanced accessibility behavior and verifies restoration before returning. VoiceOver, Switch Control, and explicit Electron accessibility requests bypass this option. Other applications keep their normal placement behavior.
+
 ### Configure Tuck with an agent
 
 Ask your agent to use the bundled `tuckctl` to inspect and change settings. For example, “Set gaps to six points, turn off edge snapping, and leave Photoshop alone. Show me what will change first.”

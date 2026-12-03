@@ -56,6 +56,9 @@ public struct HealthSnapshot: Codable, Equatable {
     public internal(set) var counters: [HealthCounter: UInt64] = [:]
     /// Recognized shortcuts that became obsolete after the tap queued their delivery.
     public internal(set) var discardedShortcutDeliveries: UInt64?
+    public internal(set) var scopedFrameWrites: UInt64?
+    public internal(set) var unconfirmedFrameScopes: UInt64?
+    public internal(set) var frameScopeRestoreFailures: UInt64?
     public internal(set) var lastMatchedCommand: HealthCommandEvent?
     public internal(set) var lastPlacement: HealthCommandEvent?
     public internal(set) var lastAXOperation: HealthAXEvent?
@@ -119,6 +122,19 @@ public final class HealthCollector: @unchecked Sendable {
         lock.lock(); defer { lock.unlock() }
         let count = state.discardedShortcutDeliveries ?? 0
         state.discardedShortcutDeliveries = count == UInt64.max ? count : count + 1
+    }
+
+    public func recordFrameScope(_ result: EnhancedUIScope.Result) {
+        let field: WritableKeyPath<HealthSnapshot, UInt64?>
+        switch result {
+        case .restored: field = \.scopedFrameWrites
+        case .suppressionUnconfirmed: field = \.unconfirmedFrameScopes
+        case .restoreFailed: field = \.frameScopeRestoreFailures
+        case .targetExited, .unchanged: return
+        }
+        lock.lock(); defer { lock.unlock() }
+        let count = state[keyPath: field] ?? 0
+        state[keyPath: field] = count == UInt64.max ? count : count + 1
     }
 
     public func recordMatchedCommand(_ commandID: UInt32) {

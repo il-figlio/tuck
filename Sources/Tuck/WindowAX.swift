@@ -7,6 +7,8 @@ import TuckCore
 private func _AXUIElementGetWindow(_ element: AXUIElement, _ wid: UnsafeMutablePointer<UInt32>) -> AXError
 
 enum WindowAX {
+    static var reduceCodexSnapAnimation = false // Main-thread setting, refreshed with the GUI and CLI preferences.
+    private static var failedScopeOwner: NSRunningApplication?
     private static let blockedRoles: Set<String> = [
         "AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXRadioButton",
         "AXTextField", "AXTextArea", "AXSlider", "AXComboBox", "AXMenuItem",
@@ -27,6 +29,7 @@ enum WindowAX {
     private final class Observation {
         let started = ProcessInfo.processInfo.systemUptime
         var failure: HealthAXResult?
+        var scopeBlocked = false
 
         func observe(_ error: AXError) {
             guard error != .success && error != .noValue else { return }
@@ -261,6 +264,11 @@ enum WindowAX {
         func resize(from frame: CGRect?) {
             guard isCurrent(work) else { observation.record(.setFrame, .cancelled); return }
             apply(element, rect, from: frame, observation)
+            if observation.scopeBlocked {
+                retries.finish(work)
+                observation.record(.setFrame, observation.failure ?? .failed)
+                return
+            }
             watch(element, rect, work, observation, onVerified: onVerified)
         }
         let minimized = kAXMinimizedAttribute as String
@@ -299,6 +307,7 @@ enum WindowAX {
         retries.watch(work, schedule: { delay, action in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
         }, matches: {
+            guard !observation.scopeBlocked else { return nil }
             guard isTrusted(prompt: false) else { observation.failure = .untrusted; return nil }
             observed = frame(of: element, observation)
             return observed.map { matches($0, wanted) }
@@ -334,12 +343,64 @@ enum WindowAX {
         let sizeName = kAXSizeAttribute as CFString
         let positionName = kAXPositionAttribute as CFString
         let center = CGPoint(x: frame.midX, y: frame.midY)
-        FrameWrite.apply(from: current, to: frame, within: NSScreen.screens.first { $0.frame.contains(center) }?.visibleFrame,
-                         resizeFirstWhenUnknown: resizeFirstWhenUnknown, position: {
-            observation.observe(AXUIElementSetAttributeValue(element, positionName, pointValue))
-        }, size: {
-            observation.observe(AXUIElementSetAttributeValue(element, sizeName, sizeValue))
-        })
+        func writeFrame() {
+            FrameWrite.apply(from: current, to: frame, within: NSScreen.screens.first { $0.frame.contains(center) }?.visibleFrame,
+                             resizeFirstWhenUnknown: resizeFirstWhenUnknown, position: {
+                observation.observe(AXUIElementSetAttributeValue(element, positionName, pointValue))
+            }, size: {
+                observation.observe(AXUIElementSetAttributeValue(element, sizeName, sizeValue))
+            })
+        }
+        guard reduceCodexSnapAnimation, let current, current.size != frame.size,
+              current.minX != frame.minX || current.maxY != frame.maxY else { writeFrame(); return }
+        withUnanimatedCodexFrame(element, observation, writeFrame)
+    }
+
+    private static func withUnanimatedCodexFrame(_ window: AXUIElement, _ observation: Observation, _ body: () -> Void) {
+        var pid: pid_t = 0
+        guard AXUIElementGetPid(window, &pid) == .success, pid > 0,
+              let owner = NSRunningApplication(processIdentifier: pid),
+              owner.bundleIdentifier == "com.openai.codex",
+              let launch = owner.launchDate,
+              !NSWorkspace.shared.isVoiceOverEnabled, !NSWorkspace.shared.isSwitchControlEnabled
+        else { body(); return }
+        let app = AXUIElementCreateApplication(pid)
+        // Electron uses this flag for an explicit assistive-client request.
+        // Never interrupt that mode, even briefly, to change a window's frame.
+        let allowScope = boolAttribute(app, "AXManualAccessibility") != true
+        let name = "AXEnhancedUserInterface"
+        if let previous = failedScopeOwner {
+            if !previous.isTerminated, previous == owner, boolAttribute(app, name) != true {
+                observation.scopeBlocked = true
+                observation.failure = .failed
+                return
+            }
+            failedScopeOwner = nil
+        }
+        func sameTarget() -> Bool {
+            guard !owner.isTerminated, let running = NSRunningApplication(processIdentifier: pid) else { return false }
+            return running == owner && running.launchDate == launch
+        }
+        let outcome = EnhancedUIScope.perform(eligible: allowScope, sameTarget: sameTarget,
+            current: { boolAttribute(app, name) },
+            writable: {
+                var writable = DarwinBoolean(false)
+                return AXUIElementIsAttributeSettable(app, name as CFString, &writable) == .success && writable.boolValue
+            }, set: { enabled in
+                AXUIElementSetAttributeValue(app, name as CFString, enabled ? kCFBooleanTrue : kCFBooleanFalse) == .success
+            }, writeFrame: body)
+        HealthRuntime.shared.collector.recordFrameScope(outcome)
+        switch outcome {
+        case .restoreFailed:
+            failedScopeOwner = owner
+            observation.failure = .failed
+            observation.scopeBlocked = true
+        case .targetExited:
+            observation.failure = .cancelled
+            observation.scopeBlocked = true
+        default: break
+        }
+
     }
 
     private static func matches(_ got: CGRect, _ wanted: CGRect) -> Bool {

@@ -54,8 +54,8 @@ public enum AdjustError: Error, Equatable, CustomStringConvertible {
 
 public enum Adjust {
     static let numberRanges: [String: ClosedRange<Double>] = ["margin": 0...48, "edge": 2...32, "corner": 48...280]
-    static let switchNames = ["drag", "restore", "highlight", "tight", "folds"]
-    public static let settingUsage = "Settings: margin 0-48, edge 2-32, corner 48-280, drag, restore, highlight, tight, folds."
+    static let switchNames = ["drag", "restore", "highlight", "tight", "folds", "codexsnap"]
+    public static let settingUsage = "Settings: margin 0-48, edge 2-32, corner 48-280, drag, restore, highlight, tight, folds, codexsnap."
 
     public static let help = """
     tuckctl
@@ -166,6 +166,8 @@ public enum Adjust {
             settings.highlightZones = try toggle(value, name: "highlight")
         case "tight":
             settings.fitTightly = try toggle(value, name: "tight")
+        case "codexsnap":
+            settings.reduceCodexSnapAnimation = try toggle(value, name: "codexsnap")
         case "folds":
             settings.foldWithShiftOptionArrows = try toggle(value, name: "folds")
         default:
@@ -218,6 +220,7 @@ public enum Adjust {
         case "corner", "cornerlength": return "corner"
         case "drag", "dragging", "snap", "snapping": return "drag"
         case "restore": return "restore"
+        case "codexsnap": return "codexsnap"
         case "highlight", "zones": return "highlight"
         case "tight", "fit", "tightly", "fittightly": return "tight"
         case "folds": return "folds"
@@ -234,6 +237,7 @@ public enum Adjust {
         case "restore": return settings.restoreOnDragAway ? "on" : "off"
         case "highlight": return settings.highlightZones ? "on" : "off"
         case "tight": return settings.fitTightly ? "on" : "off"
+        case "codexsnap": return settings.reduceCodexSnapAnimation ? "on" : "off"
         case "folds": return settings.foldWithShiftOptionArrows ? "on" : "off"
         default: return ""
         }
@@ -264,6 +268,7 @@ public enum Adjust {
             "highlight  \(settings.highlightZones ? "on" : "off")",
             "tight      \(settings.fitTightly ? "on" : "off")",
             "folds      \(settings.foldWithShiftOptionArrows ? "on" : "off")",
+            "codexsnap  \(settings.reduceCodexSnapAnimation ? "on" : "off")",
             "",
             "Shortcuts",
         ]

@@ -15,6 +15,13 @@ public struct TuckSettings: Codable, Equatable {
     // Missing in older settings files. Preserve their shortcuts and options.
     private var shiftOptionArrowFolds: Bool?
     private var dockIcon: Bool?
+    private var codexUnanimated: Bool?
+
+    /// Opt-in per application. Old profiles retain their existing window and accessibility behavior.
+    public var reduceCodexSnapAnimation: Bool {
+        get { codexUnanimated ?? false }
+        set { codexUnanimated = newValue ? true : nil }
+    }
 
     public var showsDockIcon: Bool {
         get { dockIcon ?? false }

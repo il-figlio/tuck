@@ -73,8 +73,9 @@ public enum AgentSettings {
         let highlight: Bool
         let tight: Bool
         let folds: Bool
+        let codexsnap: Bool?
 
-        init(_ settings: TuckSettings) {
+        init(_ settings: TuckSettings, includeDefault: Bool) {
             margin = settings.margin
             edge = settings.edgeWidth
             corner = settings.cornerLength
@@ -83,6 +84,7 @@ public enum AgentSettings {
             highlight = settings.highlightZones
             tight = settings.fitTightly
             folds = settings.foldWithShiftOptionArrows
+            codexsnap = settings.reduceCodexSnapAnimation ? true : (includeDefault ? false : nil)
         }
     }
 
@@ -91,8 +93,8 @@ public enum AgentSettings {
         let shortcuts: [String: Shortcut]
         let ignoredBundleIDs: [String]
 
-        init(_ source: TuckSettings) {
-            settings = Values(source)
+        init(_ source: TuckSettings, includeDefault: Bool = true) {
+            settings = Values(source, includeDefault: includeDefault)
             shortcuts = source.shortcuts
             ignoredBundleIDs = source.ignoredBundleIDs
         }
@@ -129,7 +131,7 @@ public enum AgentSettings {
     public static func revision(of settings: TuckSettings) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
-        let bytes = try encoder.encode(Configuration(settings))
+        let bytes = try encoder.encode(Configuration(settings, includeDefault: false))
         return SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined()
     }
 

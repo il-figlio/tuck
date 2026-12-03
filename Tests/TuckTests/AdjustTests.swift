@@ -42,6 +42,19 @@ final class AdjustTests: XCTestCase {
         XCTAssertThrowsError(try Adjust.perform(["set", "drag", "maybe"], defaults: defaults))
     }
 
+    func testCodexSnapCompatibilityIsOptInAndSurvivesReload() throws {
+        let legacy = SettingsStore.load(defaults: defaults)
+        let oldRevision = try AgentSettings.revision(of: legacy)
+        XCTAssertFalse(legacy.reduceCodexSnapAnimation)
+        _ = try Adjust.perform(["set", "codexsnap", "on"], defaults: defaults)
+        let enabled = SettingsStore.load(defaults: defaults)
+        XCTAssertTrue(enabled.reduceCodexSnapAnimation)
+        XCTAssertNotEqual(try AgentSettings.revision(of: enabled), oldRevision)
+        XCTAssertEqual(try Adjust.perform(["get", "codexsnap"], defaults: defaults).text, "on")
+        _ = try Adjust.perform(["set", "codexsnap", "off"], defaults: defaults)
+        XCTAssertEqual(try AgentSettings.revision(of: SettingsStore.load(defaults: defaults)), oldRevision)
+    }
+
     func testBindCycleAndConflict() throws {
         let bound = try Adjust.perform(["bind", "Left Third", "ctrl+opt+d"], defaults: defaults)
         XCTAssertEqual(bound.text, "Left Third  ⌃⌥D")

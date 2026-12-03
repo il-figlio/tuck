@@ -29,6 +29,18 @@ final class HealthTests: XCTestCase {
         XCTAssertNil(after.lastMatchedCommand)
     }
 
+    func testFrameScopeCountsDifferentiateActualSuspensionAndUnconfirmedOrFailedRestoration() {
+        let c = collector()
+        c.recordFrameScope(.unchanged)
+        XCTAssertNil(c.snapshot().scopedFrameWrites)
+        for result in [EnhancedUIScope.Result.restored, .suppressionUnconfirmed, .restoreFailed, .targetExited] {
+            c.recordFrameScope(result)
+        }
+        XCTAssertEqual(c.snapshot().scopedFrameWrites, 1)
+        XCTAssertEqual(c.snapshot().unconfirmedFrameScopes, 1)
+        XCTAssertEqual(c.snapshot().frameScopeRestoreFailures, 1)
+    }
+
     private func collector(at date: Date? = nil) -> HealthCollector {
         HealthCollector(snapshot: HealthSnapshot(pid: 42, executablePath: "/Applications/Tuck.app/Contents/MacOS/Tuck",
             version: "1.0", build: "2", commit: "abc123", now: date ?? now), now: { self.now })

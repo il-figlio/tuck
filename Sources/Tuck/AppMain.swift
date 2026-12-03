@@ -18,6 +18,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         AppDelegate.shared = self
         WindowAX.configureMessagingTimeout()
+        WindowAX.reduceCodexSnapAnimation = model.settings.reduceCodexSnapAnimation
         tracker.start()
         NSWorkspace.shared.notificationCenter.addObserver(
             self,
@@ -57,6 +58,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         model.onChange = { [weak self] in
             guard let self else { return }
             self.shortcutRepeat.reset()
+            WindowAX.reduceCodexSnapAnimation = self.model.settings.reduceCodexSnapAnimation
             self.updateActivationPolicy()
             self.spaceman.settingsChanged()
             HotKeyCenter.shared.register(self.model.settings)

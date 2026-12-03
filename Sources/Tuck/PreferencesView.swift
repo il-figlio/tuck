@@ -112,6 +112,11 @@ struct PreferencesView: View {
                            footnote: "These shortcuts replace standard text selection in apps where Tuck shortcuts are active.")
                 }
 
+                card("Codex") {
+                    toggle("Reduce snap animation in Codex", \.reduceCodexSnapAnimation,
+                           footnote: "Temporarily suspends Codex’s enhanced accessibility mode during a combined move and resize. VoiceOver, Switch Control, and explicit accessibility requests keep their usual behavior.")
+                }
+
                 card("Mouse") {
                     toggle("Snap windows by dragging", \.snapByDragging)
                     divider
