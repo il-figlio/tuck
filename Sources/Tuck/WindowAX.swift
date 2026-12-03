@@ -333,7 +333,9 @@ enum WindowAX {
               let sizeValue = AXValueCreate(.cgSize, &size) else { observation.failure = .failed; return }
         let sizeName = kAXSizeAttribute as CFString
         let positionName = kAXPositionAttribute as CFString
-        FrameWrite.apply(from: current, to: frame, resizeFirstWhenUnknown: resizeFirstWhenUnknown, position: {
+        let center = CGPoint(x: frame.midX, y: frame.midY)
+        FrameWrite.apply(from: current, to: frame, within: NSScreen.screens.first { $0.frame.contains(center) }?.visibleFrame,
+                         resizeFirstWhenUnknown: resizeFirstWhenUnknown, position: {
             observation.observe(AXUIElementSetAttributeValue(element, positionName, pointValue))
         }, size: {
             observation.observe(AXUIElementSetAttributeValue(element, sizeName, sizeValue))

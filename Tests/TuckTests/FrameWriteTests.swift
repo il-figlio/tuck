@@ -8,14 +8,14 @@ final class FrameWriteTests: XCTestCase {
 
     private func writes(from current: CGRect?, to target: CGRect, resizeFirst: Bool = false) -> [String] {
         var operations: [String] = []
-        FrameWrite.apply(from: current, to: target, resizeFirstWhenUnknown: resizeFirst,
+        FrameWrite.apply(from: current, to: target, within: large, resizeFirstWhenUnknown: resizeFirst,
                          position: { operations.append("position") }, size: { operations.append("size") })
         return operations
     }
 
     func testRightTileFitsWithoutASecondMoveWhenTheWindowConstrainsPosition() {
         var frame = large
-        FrameWrite.apply(from: frame, to: right, position: {
+        FrameWrite.apply(from: frame, to: right, within: large, position: {
             frame.origin.x = min(right.minX, large.maxX - frame.width)
         }, size: { frame.size = right.size })
         XCTAssertEqual(frame, right)
@@ -28,6 +28,9 @@ final class FrameWriteTests: XCTestCase {
         let short = CGRect(x: 0, y: 300, width: 1000, height: 500)
         XCTAssertEqual(writes(from: large, to: short), ["size"])
         XCTAssertEqual(writes(from: large, to: CGRect(x: 0, y: 0, width: 1000, height: 500)), ["size", "position"])
+        let ordinary = CGRect(x: 120, y: 120, width: 480, height: 300)
+        let inBounds = CGRect(x: 160, y: 160, width: 400, height: 250)
+        XCTAssertEqual(writes(from: ordinary, to: inBounds), ["position", "size"])
         XCTAssertEqual(writes(from: nil, to: right), ["position", "size"])
         XCTAssertEqual(writes(from: nil, to: right, resizeFirst: true), ["size", "position"])
     }
@@ -39,7 +42,7 @@ final class FrameWriteTests: XCTestCase {
         let ticket = control.begin(key: "owned-window")
         var queue: [() -> Void] = []
         func write() {
-            FrameWrite.apply(from: frame, to: right, position: {
+            FrameWrite.apply(from: frame, to: right, within: large, position: {
                 frame.origin.x = min(right.minX, large.maxX - frame.width)
             }, size: { frame.size.width = max(minimum, right.width) })
         }
