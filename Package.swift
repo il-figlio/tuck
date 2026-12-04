@@ -11,13 +11,11 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "TuckCore",
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            name: "TuckCore"
         ),
         .executableTarget(
             name: "Tuck",
             dependencies: ["TuckCore"],
-            swiftSettings: [.swiftLanguageMode(.v5)],
             linkerSettings: [
                 .linkedFramework("Carbon"),
                 .linkedFramework("ApplicationServices"),
@@ -25,13 +23,12 @@ let package = Package(
         ),
         .executableTarget(
             name: "TuckCLI",
-            dependencies: ["TuckCore"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            dependencies: ["TuckCore"]
         ),
         .testTarget(
             name: "TuckTests",
-            dependencies: ["TuckCore"],
-            swiftSettings: [.swiftLanguageMode(.v5)]
+            dependencies: ["TuckCore"]
         ),
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )
