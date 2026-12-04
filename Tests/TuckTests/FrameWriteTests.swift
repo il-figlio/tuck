@@ -17,7 +17,7 @@ final class FrameWriteTests: XCTestCase {
         var frame = large
         FrameWrite.apply(from: frame, to: right, within: large, position: {
             frame.origin.x = min(right.minX, large.maxX - frame.width)
-        }, size: { frame.size = right.size })
+        }, size: { frame.size = self.right.size })
         XCTAssertEqual(frame, right)
         XCTAssertEqual(writes(from: right, to: large), ["position", "size"])
     }
@@ -35,6 +35,37 @@ final class FrameWriteTests: XCTestCase {
         XCTAssertEqual(writes(from: nil, to: right, resizeFirst: true), ["size", "position"])
     }
 
+    func testGrowingMoveResizesOnlyAfterTheMoveSettles() {
+        // Cocoa coordinates: a floating window below the top must move up and grow to the left half.
+        let screen = CGRect(x: 0, y: 0, width: 3440, height: 1332)
+        let left = CGRect(x: 0, y: 0, width: 1720, height: 1332)
+        let floating = CGRect(x: 300, y: 532, width: 800, height: 500)
+        // Model an app that applies a move later: a size written before then is
+        // capped by the space below the old top edge and cancels the move.
+        func snap(settling: Bool) -> CGRect {
+            var frame = floating, pendingMove: CGPoint?, queue: [() -> Void] = [], done = false
+            FrameWrite.apply(from: frame, to: left, within: screen, position: { pendingMove = left.origin }, size: {
+                if pendingMove != nil { pendingMove = nil }
+                let top = frame.maxY
+                frame.size = CGSize(width: left.width, height: min(left.height, top - screen.minY))
+                frame.origin.y = top - frame.height
+            }, settle: settling ? { queue.append($0) } : nil, completion: { done = true })
+            queue.append { if let move = pendingMove { frame.origin = CGPoint(x: move.x, y: move.y + left.height - frame.height) } }
+            if settling { XCTAssertFalse(done, "size must wait for the move to settle") }
+            queue.reverse() // the move lands before the delayed size write runs
+            while !queue.isEmpty { queue.removeFirst()() }
+            XCTAssertTrue(done)
+            return frame
+        }
+        XCTAssertEqual(snap(settling: false).height, 1032)
+        XCTAssertEqual(snap(settling: true), left)
+        var immediate: [String] = []
+        FrameWrite.apply(from: CGRect(x: 300, y: 832, width: 800, height: 500), to: left, within: screen,
+                         position: { immediate.append("position") }, size: { immediate.append("size") },
+                         settle: { _ in XCTFail("a resize that fits in place must not wait") })
+        XCTAssertEqual(immediate, ["position", "size"])
+    }
+
     func testAConstrainedMinimumStillFailsVerificationAfterOneRetry() {
         let minimum = CGFloat(900)
         var frame = large, reads = 0, retries = 0
@@ -44,7 +75,7 @@ final class FrameWriteTests: XCTestCase {
         func write() {
             FrameWrite.apply(from: frame, to: right, within: large, position: {
                 frame.origin.x = min(right.minX, large.maxX - frame.width)
-            }, size: { frame.size.width = max(minimum, right.width) })
+            }, size: { frame.size.width = max(minimum, self.right.width) })
         }
         write()
         var result: SnapRetryController.Completion?

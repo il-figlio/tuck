@@ -263,13 +263,23 @@ enum WindowAX {
         let work = beginSnap(element, knownID: knownID)
         func resize(from frame: CGRect?) {
             guard isCurrent(work) else { observation.record(.setFrame, .cancelled); return }
-            apply(element, rect, from: frame, observation)
-            if observation.scopeBlocked {
-                retries.finish(work)
-                observation.record(.setFrame, observation.failure ?? .failed)
-                return
+            func written() {
+                if observation.scopeBlocked {
+                    retries.finish(work)
+                    observation.record(.setFrame, observation.failure ?? .failed)
+                    return
+                }
+                watch(element, rect, work, observation, onVerified: onVerified)
             }
-            watch(element, rect, work, observation, onVerified: onVerified)
+            var wrote = false
+            apply(element, rect, from: frame, observation, settle: { size in
+                DispatchQueue.main.asyncAfter(deadline: .now() + FrameWrite.moveSettleDelay) {
+                    guard isCurrent(work) else { observation.record(.setFrame, .cancelled); return }
+                    size()
+                }
+            }, then: { wrote = true; written() })
+            // A blocked Codex scope skips the writes and never calls `then`.
+            if !wrote && observation.scopeBlocked { written() }
         }
         let minimized = kAXMinimizedAttribute as String
         let fullScreen = "AXFullScreen"
@@ -335,7 +345,8 @@ enum WindowAX {
     }
 
     private static func apply(_ element: AXUIElement, _ frame: CGRect, from current: CGRect?,
-                              _ observation: Observation, resizeFirstWhenUnknown: Bool = false) {
+                              _ observation: Observation, resizeFirstWhenUnknown: Bool = false,
+                              settle: ((@escaping () -> Void) -> Void)? = nil, then: @escaping () -> Void = {}) {
         var point = axOrigin(for: frame)
         var size = frame.size
         guard let pointValue = AXValueCreate(.cgPoint, &point),
@@ -343,17 +354,18 @@ enum WindowAX {
         let sizeName = kAXSizeAttribute as CFString
         let positionName = kAXPositionAttribute as CFString
         let center = CGPoint(x: frame.midX, y: frame.midY)
-        func writeFrame() {
+        func writeFrame(settle: ((@escaping () -> Void) -> Void)?) {
             FrameWrite.apply(from: current, to: frame, within: NSScreen.screens.first { $0.frame.contains(center) }?.visibleFrame,
                              resizeFirstWhenUnknown: resizeFirstWhenUnknown, position: {
                 observation.observe(AXUIElementSetAttributeValue(element, positionName, pointValue))
             }, size: {
                 observation.observe(AXUIElementSetAttributeValue(element, sizeName, sizeValue))
-            })
+            }, settle: settle, completion: then)
         }
         guard reduceCodexSnapAnimation, let current, current.size != frame.size,
-              current.minX != frame.minX || current.maxY != frame.maxY else { writeFrame(); return }
-        withUnanimatedCodexFrame(element, observation, writeFrame)
+              current.minX != frame.minX || current.maxY != frame.maxY else { writeFrame(settle: settle); return }
+        // The Codex scope must surround every write synchronously, so it never defers the resize.
+        withUnanimatedCodexFrame(element, observation) { writeFrame(settle: nil) }
     }
 
     private static func withUnanimatedCodexFrame(_ window: AXUIElement, _ observation: Observation, _ body: () -> Void) {
