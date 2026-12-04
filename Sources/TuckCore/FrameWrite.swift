@@ -9,8 +9,8 @@ public enum FrameWrite {
     public static let movePollInterval: TimeInterval = 0.02
     public static let moveSettleLimit: TimeInterval = 0.5
 
-    /// Polls until the window's top-left corner reads back at `wanted`, the read
-    /// fails, or `limit` passes, then calls `then(true)`. Calls `then(false)`
+    /// Polls until the window's top-left corner reads back at `wanted` or `limit`
+    /// passes, then calls `then(true)`. A failed read keeps waiting. Calls `then(false)`
     /// instead once `isCurrent` turns false. A window that cannot reach the
     /// corner is resized at the limit, as before.
     public static func awaitMove(to wanted: CGRect, read: @escaping () -> CGRect?,
@@ -22,9 +22,9 @@ public enum FrameWrite {
             schedule(interval) {
                 guard isCurrent() else { then(false); return }
                 remaining -= 1
-                guard let frame = read(), remaining > 0,
-                      abs(frame.minX - wanted.minX) >= 1 || abs(frame.maxY - wanted.maxY) >= 1
-                else { then(true); return }
+                let frame = read()
+                if remaining == 0 { then(true); return }
+                if let frame, abs(frame.minX - wanted.minX) < 1, abs(frame.maxY - wanted.maxY) < 1 { then(true); return }
                 poll()
             }
         }

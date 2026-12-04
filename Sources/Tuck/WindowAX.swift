@@ -113,6 +113,12 @@ enum WindowAX {
         return serverFrame(info)
     }
 
+    private static func onScreenFrame(_ windowID: UInt32) -> CGRect? {
+        guard let entries = CGWindowListCopyWindowInfo(.optionIncludingWindow, windowID) as? [[String: Any]],
+              let info = entries.first, windowNumber(info[kCGWindowNumber as String]) == windowID else { return nil }
+        return serverFrame(info)
+    }
+
     private static func serverFrame(_ info: [String: Any]) -> CGRect? {
         guard let bounds = info[kCGWindowBounds as String] as? NSDictionary,
               let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
@@ -312,7 +318,10 @@ enum WindowAX {
 
     private static func awaitMove(_ element: AXUIElement, _ wanted: CGRect, _ work: SnapRetryController.Ticket,
                                   then: @escaping (Bool) -> Void) {
-        FrameWrite.awaitMove(to: wanted, read: { frame(of: element, nil) }, schedule: { delay, action in
+        // TextEdit's AX position reports the target at once while the window animates for
+        // about 0.27 s, so watch the window server's on-screen bounds instead.
+        let id = windowID(element)
+        FrameWrite.awaitMove(to: wanted, read: { id.flatMap(onScreenFrame) }, schedule: { delay, action in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
         }, isCurrent: { isCurrent(work) }, then: then)
     }
