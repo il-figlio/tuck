@@ -364,18 +364,18 @@ enum WindowAX {
         }
         guard reduceCodexSnapAnimation, let current, current.size != frame.size,
               current.minX != frame.minX || current.maxY != frame.maxY else { writeFrame(settle: settle); return }
-        // The Codex scope must surround every write synchronously, so it never defers the resize.
-        withUnanimatedCodexFrame(element, observation) { writeFrame(settle: nil) }
+        // The Codex scope must surround every write synchronously, so only Codex windows skip the settle.
+        withUnanimatedCodexFrame(element, observation) { codex in writeFrame(settle: codex ? nil : settle) }
     }
 
-    private static func withUnanimatedCodexFrame(_ window: AXUIElement, _ observation: Observation, _ body: () -> Void) {
+    private static func withUnanimatedCodexFrame(_ window: AXUIElement, _ observation: Observation, _ body: (_ codex: Bool) -> Void) {
         var pid: pid_t = 0
         guard AXUIElementGetPid(window, &pid) == .success, pid > 0,
               let owner = NSRunningApplication(processIdentifier: pid),
               owner.bundleIdentifier == "com.openai.codex",
               let launch = owner.launchDate,
               !NSWorkspace.shared.isVoiceOverEnabled, !NSWorkspace.shared.isSwitchControlEnabled
-        else { body(); return }
+        else { body(false); return }
         let app = AXUIElementCreateApplication(pid)
         // Electron uses this flag for an explicit assistive-client request.
         // Never interrupt that mode, even briefly, to change a window's frame.
@@ -400,7 +400,7 @@ enum WindowAX {
                 return AXUIElementIsAttributeSettable(app, name as CFString, &writable) == .success && writable.boolValue
             }, set: { enabled in
                 AXUIElementSetAttributeValue(app, name as CFString, enabled ? kCFBooleanTrue : kCFBooleanFalse) == .success
-            }, writeFrame: body)
+            }, writeFrame: { body(true) })
         HealthRuntime.shared.collector.recordFrameScope(outcome)
         switch outcome {
         case .restoreFailed:
