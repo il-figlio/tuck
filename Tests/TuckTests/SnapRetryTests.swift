@@ -37,6 +37,23 @@ final class SnapRetryTests: XCTestCase {
         }
     }
 
+    func testDeferredRetryIsReadOnlyAfterItsWritesFinish() {
+        let controller = SnapRetryController(), clock = Clock()
+        let ticket = controller.begin(key: "w1")
+        var landed = false, finish: (() -> Void)?
+        var completions: [SnapRetryController.Completion] = []
+        controller.watch(ticket, schedule: clock.schedule, matches: { landed },
+                         retryThen: { finish = $0 }, completion: { completions.append($0) })
+        clock.drain()
+        XCTAssertNotNil(finish, "two mismatched reads start the retry")
+        XCTAssertTrue(completions.isEmpty, "no verdict before the retry's writes finish")
+        landed = true
+        finish?()
+        clock.drain()
+        XCTAssertEqual(completions, [.matched])
+        XCTAssertEqual(controller.pendingCount, 0)
+    }
+
     func testCompletionReportsCancellationWithoutReadingOrRemovingNewWork() {
         for cancelAfterRetry in [false, true] {
             let controller = SnapRetryController(), clock = Clock()

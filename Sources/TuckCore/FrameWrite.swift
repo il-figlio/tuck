@@ -5,7 +5,31 @@ import Foundation
 public enum FrameWrite {
     /// Some apps (TextEdit) apply an AX move over a short interval; a size write
     /// inside it is capped by the space below the old origin and cuts the move short.
-    public static let moveSettleDelay: TimeInterval = 0.3
+    /// Measured on TextEdit: the move lands after about 0.23 s.
+    public static let movePollInterval: TimeInterval = 0.02
+    public static let moveSettleLimit: TimeInterval = 0.5
+
+    /// Polls until the window's top-left corner reads back at `wanted`, the read
+    /// fails, or `limit` passes, then calls `then(true)`. Calls `then(false)`
+    /// instead once `isCurrent` turns false. A window that cannot reach the
+    /// corner is resized at the limit, as before.
+    public static func awaitMove(to wanted: CGRect, read: @escaping () -> CGRect?,
+                                 limit: TimeInterval = moveSettleLimit, interval: TimeInterval = movePollInterval,
+                                 schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void,
+                                 isCurrent: @escaping () -> Bool, then: @escaping (Bool) -> Void) {
+        var remaining = max(1, Int((limit / interval).rounded()))
+        func poll() {
+            schedule(interval) {
+                guard isCurrent() else { then(false); return }
+                remaining -= 1
+                guard let frame = read(), remaining > 0,
+                      abs(frame.minX - wanted.minX) >= 1 || abs(frame.maxY - wanted.maxY) >= 1
+                else { then(true); return }
+                poll()
+            }
+        }
+        poll()
+    }
 
     /// `settle`, when given, delays the size write after a move whose target size
     /// would not fit at the window's current origin. `completion` runs after the

@@ -19,7 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Shell syntax
-        run: bash -n scripts/package-app.sh scripts/release.sh scripts/verify-app.sh scripts/soak-sample.sh
+        # bash -n checks only its first file argument.
+        run: for script in scripts/package-app.sh scripts/release.sh scripts/verify-app.sh scripts/soak-sample.sh; do bash -n "$script"; done
       - name: Package source provenance
         run: bash Tests/Packaging/source-location.sh
       - name: Unit tests

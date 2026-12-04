@@ -66,6 +66,33 @@ final class FrameWriteTests: XCTestCase {
         XCTAssertEqual(immediate, ["position", "size"])
     }
 
+    func testMoveWaitResizesWhenTheCornerLandsAtTheLimitOrOnCancel() {
+        let target = CGRect(x: 0, y: 0, width: 1720, height: 1332)
+        let floating = CGRect(x: 300, y: 532, width: 800, height: 500)
+        // The corner lands on the 12th read (about 0.24 s at 20 ms), as TextEdit's did.
+        func run(landsAfter reads: Int?, current: @escaping (Int) -> Bool = { _ in true }) -> (polls: Int, result: Bool?) {
+            var queue: [() -> Void] = [], polls = 0, result: Bool?
+            FrameWrite.awaitMove(to: target, read: {
+                polls += 1
+                if let reads, polls >= reads { return CGRect(x: 0, y: 1332 - 500, width: 800, height: 500) }
+                return floating
+            }, schedule: { _, action in queue.append(action) }, isCurrent: { current(polls) }, then: {
+                XCTAssertNil(result, "then must run once"); result = $0
+            })
+            while !queue.isEmpty { queue.removeFirst()() }
+            return (polls, result)
+        }
+        let landed = run(landsAfter: 12)
+        XCTAssertEqual(landed.polls, 12)
+        XCTAssertEqual(landed.result, true)
+        let stuck = run(landsAfter: nil)
+        XCTAssertEqual(stuck.polls, 25, "0.5 s at 20 ms")
+        XCTAssertEqual(stuck.result, true)
+        let cancelled = run(landsAfter: nil, current: { $0 < 3 })
+        XCTAssertEqual(cancelled.polls, 3)
+        XCTAssertEqual(cancelled.result, false)
+    }
+
     func testAConstrainedMinimumStillFailsVerificationAfterOneRetry() {
         let minimum = CGFloat(900)
         var frame = large, reads = 0, retries = 0

@@ -189,8 +189,9 @@ public struct HealthStore {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        // Atomic replacement prevents doctor from observing a partial heartbeat.
-        try encoder.encode(snapshot).write(to: url, options: [.atomic, .completeFileProtectionUnlessOpen])
+        // Atomic replacement prevents doctor from observing a partial heartbeat. No file
+        // protection class: doctor must still read it while the screen is locked.
+        try encoder.encode(snapshot).write(to: url, options: [.atomic])
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
     }
 

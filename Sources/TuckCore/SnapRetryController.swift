@@ -43,6 +43,20 @@ public final class SnapRetryController {
         settled: @escaping () -> Void = {},
         completion: ((Completion) -> Void)? = nil
     ) {
+        watch(ticket, schedule: schedule, matches: matches, retryThen: { done in retry(); done() },
+              settled: settled, completion: completion)
+    }
+
+    /// Like `watch(_:schedule:matches:retry:settled:completion:)`, for a retry whose
+    /// writes finish later; the post-retry read is scheduled once it calls `done`.
+    public func watch(
+        _ ticket: Ticket,
+        schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void,
+        matches: @escaping () -> Bool?,
+        retryThen: @escaping (_ done: @escaping () -> Void) -> Void,
+        settled: @escaping () -> Void = {},
+        completion: ((Completion) -> Void)? = nil
+    ) {
         func complete(_ result: Completion) {
             finish(ticket)
             completion?(result)
@@ -53,13 +67,14 @@ public final class SnapRetryController {
                 guard let matched = matches() else { complete(.unavailable); return }
                 if matched { complete(.matched); return }
                 if remaining > 1 { read(remaining - 1); return }
-                retry()
-                schedule(0.15) { [self] in
-                    guard isCurrent(ticket) else { completion?(.cancelled); return }
-                    // Keep legacy callers' read count unchanged when no completion is requested.
-                    let finalMatch = completion == nil ? nil : matches()
-                    settled()
-                    complete(finalMatch.map { $0 ? .matched : .mismatched } ?? .unavailable)
+                retryThen { [self] in
+                    schedule(0.15) { [self] in
+                        guard isCurrent(ticket) else { completion?(.cancelled); return }
+                        // Keep legacy callers' read count unchanged when no completion is requested.
+                        let finalMatch = completion == nil ? nil : matches()
+                        settled()
+                        complete(finalMatch.map { $0 ? .matched : .mismatched } ?? .unavailable)
+                    }
                 }
             }
         }

@@ -273,8 +273,8 @@ enum WindowAX {
             }
             var wrote = false
             apply(element, rect, from: frame, observation, settle: { size in
-                DispatchQueue.main.asyncAfter(deadline: .now() + FrameWrite.moveSettleDelay) {
-                    guard isCurrent(work) else { observation.record(.setFrame, .cancelled); return }
+                awaitMove(element, rect, work) { current in
+                    guard current else { observation.record(.setFrame, .cancelled); return }
                     size()
                 }
             }, then: { wrote = true; written() })
@@ -310,6 +310,13 @@ enum WindowAX {
         retries.isCurrent(work)
     }
 
+    private static func awaitMove(_ element: AXUIElement, _ wanted: CGRect, _ work: SnapRetryController.Ticket,
+                                  then: @escaping (Bool) -> Void) {
+        FrameWrite.awaitMove(to: wanted, read: { frame(of: element, nil) }, schedule: { delay, action in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
+        }, isCurrent: { isCurrent(work) }, then: then)
+    }
+
     private static func watch(_ element: AXUIElement, _ wanted: CGRect,
                               _ work: SnapRetryController.Ticket, _ observation: Observation,
                               onVerified: (() -> Void)?) {
@@ -321,8 +328,15 @@ enum WindowAX {
             guard isTrusted(prompt: false) else { observation.failure = .untrusted; return nil }
             observed = frame(of: element, observation)
             return observed.map { matches($0, wanted) }
-        }, retry: {
-            apply(element, wanted, from: observed, observation)
+        }, retryThen: { done in
+            // A dropped move leaves the window where it was, so the retry waits for it too.
+            var finished = false
+            apply(element, wanted, from: observed, observation, settle: { size in
+                awaitMove(element, wanted, work) { current in
+                    if current { size() } else { done() }
+                }
+            }, then: { finished = true; done() })
+            if !finished && observation.scopeBlocked { done() }
         }, completion: { result in
             switch result {
             case .matched:
