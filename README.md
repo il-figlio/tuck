@@ -43,7 +43,7 @@ bash scripts/soak-sample.sh --pid PID --samples 120 --interval 5 --format json -
 
 Production distribution requires a clean checkout, explicit `TUCK_SIGN_IDENTITY='Developer ID Application: …'`, version/build overrides via `TUCK_VERSION`/`TUCK_BUILD_NUMBER`, and `scripts/release.sh --distribution`. Notarization is separate, opt-in `--notarize --keychain-profile PROFILE`; it submits to Apple. Do not run it without release approval. Development defaults to ad-hoc signing and must not replace an approved installed build just to run checks. Preserve the prior signed artifact for rollback; quit Tuck before switching bundles and verify trust in the GUI after relaunch.
 
-A release remains blocked until physical shortcuts and real app/window states, displays, permission recovery, Finder launch/upgrade, login item and a full-day soak are checked. CI packages artifacts without publishing them. Local checks do not imply CI or Apple notarization has passed.
+Automated checks do not cover physical shortcuts, real app and window states, multiple displays, permission recovery, Finder launch and upgrade, the login item, or long-running use. Check those by hand on a signed build before distributing it. CI packages artifacts without publishing them. Local checks do not imply CI or Apple notarization has passed.
 
 ## Adjust from the terminal
 
@@ -61,7 +61,7 @@ tuckctl reset
 
 `margin` is 0–48, `edge` is 2–32, and `corner` is 48–280. Switches are `drag`, `restore`, `highlight`, `tight`, and `folds`, each `on` or `off`. A shortcut needs Control, Option, or Command, written as `ctrl+opt+left` or `⌃⌥←`. The `folds` switch enables Shift–Option–Arrow layout cycling.
 
-The Codex preference **Reduce snap animation in Codex** is off by default. Enable it in Preferences or with `tuckctl set codexsnap on`; `tuckctl set codexsnap off` restores the default. For a snap that both moves and resizes a Codex window, Tuck briefly switches off that app’s enhanced accessibility behavior and verifies restoration before returning. VoiceOver, Switch Control, and explicit Electron accessibility requests bypass this option. Other applications keep their normal placement behavior.
+The Codex preference **Reduce snap animation in Codex** is off by default. Enable it in Settings or with `tuckctl set codexsnap on`; `tuckctl set codexsnap off` restores the default. For a snap that both moves and resizes a Codex window, Tuck briefly switches off that app’s enhanced accessibility behavior and verifies restoration before returning. VoiceOver, Switch Control, and explicit Electron accessibility requests bypass this option. Other applications keep their normal placement behavior.
 
 ### Configure Tuck with an agent
 
