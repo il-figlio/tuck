@@ -66,6 +66,7 @@ final class SnapTimingPropertyTests: XCTestCase {
         let clock: Clock, window: Window, visible: CGRect
         let retries = SnapRetryController()
         var pairing = ShortcutRepeat()
+        var earlySizeWrites = 0
         init(clock: Clock, window: Window, visible: CGRect) { self.clock = clock; self.window = window; self.visible = visible }
 
         func frame(_ id: String) -> CGRect {
@@ -94,7 +95,13 @@ final class SnapTimingPropertyTests: XCTestCase {
                            then: @escaping () -> Void) {
             FrameWrite.apply(from: current, to: rect, within: visible,
                              position: { self.window.move(to: CGPoint(x: rect.minX, y: rect.maxY)) },
-                             size: { self.window.resize(to: rect.size) }, settle: settle, completion: then)
+                             size: {
+                                 let w = self.window
+                                 // Within a point of the corner counts as landed, as in FrameWrite.
+                                 if w.target == CGPoint(x: rect.minX, y: rect.maxY),
+                                    hypot(w.corner.x - w.target.x, w.corner.y - w.target.y) >= 1 { self.earlySizeWrites += 1 }
+                                 self.window.resize(to: rect.size)
+                             }, settle: settle, completion: then)
         }
         private func awaitMove(_ rect: CGRect, _ work: SnapRetryController.Ticket, then: @escaping (Bool) -> Void) {
             FrameWrite.awaitMove(to: rect, read: { self.window.onScreen }, schedule: { self.clock.after($0, $1) },
@@ -151,6 +158,23 @@ final class SnapTimingPropertyTests: XCTestCase {
             }
         }
         XCTAssertTrue(failures.isEmpty, "\(failures.count) wrong final frames, first: \(failures.prefix(5).joined(separator: "\n"))")
+    }
+
+    /// A size write that follows a move waits until the window stops at that move's corner.
+    /// Tuck's retry would hide an early write, so this checks the landed test directly.
+    func testSizeIsNeverWrittenWhileItsMoveAnimates() {
+        var early: [String] = []
+        for midMove in MidMoveSize.allCases {
+            for slowest in [0.1, 0.35, 0.7, 0.9] {
+                for gap in [0.1, 0.45, 1.2] {
+                    for (start, key) in [("centerThird", "top"), ("maximize", "right"), ("bottom", "top"), ("leftThird", "top")] {
+                        let r = run(midMove: midMove, slowestMove: slowest, gap: gap, presses: 2, start: start, key: key)
+                        if r.snapper.earlySizeWrites > 0 { early.append("\(midMove) move≤\(slowest)s gap \(gap)s \(start)→\(key)") }
+                    }
+                }
+            }
+        }
+        XCTAssertTrue(early.isEmpty, "\(early.count) runs wrote a size mid-move, first: \(early.prefix(5))")
     }
 
     /// A pair of presses selects the second preset at most once, and never twice in a row.
