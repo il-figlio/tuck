@@ -40,5 +40,5 @@ Tuck moves windows through macOS Accessibility. It never records ordinary typed 
 
 ## Media
 
-- Hero: `docs/media/snap.mp4` (or `snap.gif`), a window snapping to the left half, then the left third.
-- Screenshots: `docs/media/menu.png` (the menu bar menu), `docs/media/settings.png` (Settings), `docs/media/layouts.png` (windows in halves and thirds).
+- Ready: `docs/media/layouts-light.png` and `layouts-dark.png`, every layout with its default shortcut, drawn by the app's own layout views.
+- To capture (see `docs/capture-plan.md`): `snap.mp4` and `snap.gif`, a window snapping to the left half, then the left third; `menu.png`, the menu bar menu; `settings.png`, Settings.

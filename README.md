@@ -27,6 +27,11 @@ Launch at login is in Settings. **Check for Updates** in the menu compares your 
 
 Vertical thirds use the same keys with Shift. You can record any shortcut again in Settings.
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/media/layouts-dark.png">
+  <img src="docs/media/layouts-light.png" alt="Every Tuck layout with its default shortcut" width="427">
+</picture>
+
 Press a half-screen shortcut twice on the same window to use its second preset. Press quickly, or wait for the window to settle first. Holding an arrow down counts as one press.
 
 | Shortcut | First press | Second press |
