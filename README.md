@@ -105,7 +105,7 @@ Tap a half-screen shortcut twice on the same window to use its second preset. Yo
 | Default shortcut | First press | Second press |
 |---|---|---|
 | ⌃⌥ ← | Left half | Left third |
-| ⌃⌥ ↑ | Top half | Middle third, full width |
+| ⌃⌥ ↑ | Top half | Center third, full height |
 | ⌃⌥ → | Right half | Right third |
 | ⌃⌥ ↓ | Bottom half | Fill available screen area |
 

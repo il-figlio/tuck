@@ -3,7 +3,7 @@ import XCTest
 
 final class KeyboardLifecycleTests: XCTestCase {
     func testRepeatPresetsPairDistinctPressesOnTheSameWindow() throws {
-        let presets = ["left": "leftThird", "right": "rightThird", "top": "middleThird", "bottom": "maximize"]
+        let presets = ["left": "leftThird", "right": "rightThird", "top": "centerThird", "bottom": "maximize"]
         for (base, alternate) in presets {
             let command = try XCTUnwrap(Catalog.command(id: base))
             XCTAssertEqual(Catalog.repeatedShortcut(for: command)?.id, alternate)

@@ -84,7 +84,7 @@ public enum Catalog {
         switch command.id {
         case "left": id = "leftThird"
         case "right": id = "rightThird"
-        case "top": id = "middleThird"
+        case "top": id = "centerThird"
         case "bottom": id = "maximize"
         default: return nil
         }
