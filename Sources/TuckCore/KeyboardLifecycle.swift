@@ -45,6 +45,13 @@ public struct ShortcutRepeat {
             self.first = nil
             return true
         }
+        // An out-of-order delivery of the same pending press (same command and
+        // window with an earlier timestamp) must not re-anchor the pending press
+        // backwards; a later press within the 0.5 s window would then be missed.
+        // A different command/window, or a forward press, still re-anchors.
+        if let first, first.command == command, first.window == window, timestamp < first.timestamp {
+            return false
+        }
         first = (command, window, timestamp)
         return false
     }
