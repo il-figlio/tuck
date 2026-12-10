@@ -40,5 +40,11 @@ Tuck moves windows through macOS Accessibility. It never records ordinary typed 
 
 ## Media
 
-- Ready: `docs/media/layouts-light.png` and `layouts-dark.png`, every layout with its default shortcut, drawn by the app's own layout views.
-- To capture (see `docs/capture-plan.md`): `snap.mp4` and `snap.gif`, a window snapping to the left half, then the left third; `menu.png`, the menu bar menu; `settings.png`, Settings.
+All files are in `docs/media/` and show only demo windows and made-up text.
+
+- Hero: `snap.mp4` (59 KB, 1600 wide) or `snap.gif` (290 KB, 960 wide), 9 s: Trip Notes snaps to the left half with ⌃⌥←, then the left third with a second ⌃⌥←, then Reading List takes the right two thirds with ⌃⌥T.
+- `arranged.png`: the two windows after the snaps.
+- `menu.png`: the Tuck menu. `settings.png`: Settings on the Left layout.
+- `layouts-light.png`, `layouts-dark.png`: every layout with its default shortcut.
+
+The video and `arranged.png` are cropped 400 px on the right of a 3440-wide display to remove a system notification, so the right window's edge is cut off. A re-take on a 16:10 display (see `capture-plan.md`) would show the full screen.

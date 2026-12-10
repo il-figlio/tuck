@@ -2,6 +2,8 @@
 
 Tuck is a menu-bar window manager for macOS. Press a shortcut, pick a layout from the menu, or drag a window to a screen edge, and the window snaps to a half, third, quarter, or another display.
 
+![Two windows snapping with ⌃⌥←, ⌃⌥← again, and ⌃⌥T](docs/media/snap.gif)
+
 ## Install
 
 Tuck requires macOS 14 or later.
@@ -47,9 +49,15 @@ Drag a window to a screen edge for a half, to a corner for a quarter, or to the 
 
 ## Menu bar
 
+<img src="docs/media/menu.png" alt="The Tuck menu" width="300" align="right">
+
 The Tuck menu puts Snap Left, Snap Right, Fill Screen, and Restore Window one click away. More Layouts holds every other placement, and Restore Window returns the focused window to its saved frame. The menu also opens Settings and Check for Updates. Turn on **Show Tuck in Dock** in Settings → Options to keep Tuck in the Dock.
 
 **Spaceman Mode** is an experimental menu option that tiles eligible windows in the visible Spaces on each display. The layout makes room when windows appear and grows back when they close or minimize. A minimized or hidden window keeps its place and returns to it when there is room. Spaceman adjusts splits when an app needs a larger window, and retries windows that didn't fit once space opens up. Drag or snap a tiled window yourself to float it for the rest of the session. Turning the mode off leaves windows where they are.
+
+<br clear="right">
+
+![Tuck Settings showing the Left layout and its shortcut](docs/media/settings.png)
 
 ## Adjust from the terminal
 
