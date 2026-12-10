@@ -1,53 +1,54 @@
 # Tuck
 
-Menu-bar window manager for macOS. Snap the focused window to halves, thirds, quarters, or another display from a shortcut or the menu. Drag a window onto a screen edge to snap it there.
+Tuck is a menu-bar window manager for macOS. Press a shortcut, pick a layout from the menu, or drag a window to a screen edge, and the window snaps to a half, third, quarter, or another display.
 
-The app requires macOS 14 or later. Unzip the download, then use Finder to move Tuck to Applications before opening it. Enable Accessibility for that copy of Tuck in System Settings under Privacy & Security. Newer macOS versions show the switch under Device Control and Data Access.
+## Install
 
-The icon shows a small pane tucked into the corner of a larger workspace. Generate the Dock icon and the monochrome menu bar mark with `swift scripts/generate-icon.swift`.
+Tuck requires macOS 14 or later.
 
-## Run
+1. Download `Tuck.zip` from the [latest release](https://github.com/il-figlio/tuck/releases/latest) and unzip it.
+2. Move Tuck to Applications in Finder, then open it.
+3. Turn on Accessibility for Tuck in System Settings under Privacy & Security. Newer macOS versions show the switch under Device Control and Data Access. Tuck opens these setup steps itself when it starts without Accessibility, and shows where the running copy lives so you can turn on the right one.
 
-```sh
-swift test
-scripts/package-app.sh
-```
+Quit Magnet before opening Tuck. Tuck uses the same shortcut family (⌃⌥ plus an arrow or a letter), and macOS gives a shortcut to whichever app registered it first.
 
-You can run these commands from a Git checkout or an extracted source ZIP. ZIP builds record the source revision as `unknown` and set the dirty flag because Git cannot verify the extracted files.
+Launch at login is in Settings. **Check for Updates** in the menu compares your version with published downloads.
 
-Quit Magnet before opening Tuck. The default shortcuts are the same chord family Magnet uses (⌃⌥ plus an arrow or a letter), and macOS gives the shortcut to whichever app registered it.
+## Snap with the keyboard
 
-Tuck opens its setup instructions when it starts without Accessibility. If the switch is already on, use the location shown in setup to identify the running copy.
+| Command | Shortcut |
+|---|---|
+| Left / Right / Top / Bottom half | ⌃⌥ ← → ↑ ↓ |
+| Quarters | ⌃⌥ U I J K |
+| Thirds | ⌃⌥ D F G |
+| Two thirds | ⌃⌥ E R T |
+| Maximize / Center / Restore | ⌃⌥ ↩ / C / ⌫ |
+| Next / previous display | ⌃⌥⌘ → ← |
 
-Launch at login is in Settings and works from the bundled app.
+Vertical thirds use the same keys with Shift. You can record any shortcut again in Settings.
+
+Press a half-screen shortcut twice on the same window to use its second preset. Press quickly, or wait for the window to settle first. Holding an arrow down counts as one press.
+
+| Shortcut | First press | Second press |
+|---|---|---|
+| ⌃⌥ ← | Left half | Left third |
+| ⌃⌥ ↑ | Top half | Center third, full height |
+| ⌃⌥ → | Right half | Right third |
+| ⌃⌥ ↓ | Bottom half | Fill available screen area |
+
+## Snap by dragging
+
+Drag a window to a screen edge for a half, to a corner for a quarter, or to the middle third of the top edge to fill the screen. Edge thickness, corner length, margins between windows, and tight-to-edge spacing are in Settings.
 
 ## Menu bar
 
-The menu puts Snap Left, Snap Right, Fill Screen, and Restore Window within one click. More Layouts holds the remaining placements. Restore Window returns the focused window to its saved frame.
+The Tuck menu puts Snap Left, Snap Right, Fill Screen, and Restore Window one click away. More Layouts holds every other placement, and Restore Window returns the focused window to its saved frame. The menu also opens Settings and Check for Updates. Turn on **Show Tuck in Dock** in Settings → Options to keep Tuck in the Dock.
 
-The Tuck icon in the menu bar opens Settings and **Check for Updates**. The macOS Tuck menu also has these commands while Settings is open. Enable **Show Tuck in Dock** in Settings → Options to keep Tuck in the Dock. Checking for updates compares your version with published downloads.
-
-**Spaceman Mode** is an experimental menu option. Turn it on to tile eligible windows in the visible Spaces on each display. The layout makes room when windows appear and expands when they close or minimize. A minimized or hidden window keeps its place in the layout and returns to it when there is room. Spaceman adjusts splits when an app needs a larger window and reconsiders windows that couldn't fit when space opens up. Drag or snap a tiled window yourself to float it for the rest of the session. Turning the mode off leaves windows in their current positions.
-
-## Production validation
-
-`tuckctl doctor` (or `doctor --json`) reads the GUI's privacy-safe heartbeat, not the CLI's Accessibility trust. Exit 0 means a fresh live GUI snapshot reports trust and active tap; 1 is degraded, 2 missing/corrupt/offline/stale. It is not proof that a physical shortcut moved a window. Runtime Health in Settings shows counters and last AX outcome; ordinary typed keys, titles and documents are never recorded.
-
-```sh
-# Development artifacts only; no installation, upload or notarization.
-TUCK_BUILD_PATH=/tmp/tuck-build bash scripts/release.sh --development --smoke build/candidate
-(cd build/candidate && shasum -a 256 -c SHA256SUMS)
-# Bounded read-only sampling of an existing process, not an automatic launch.
-bash scripts/soak-sample.sh --pid PID --samples 120 --interval 5 --format json --output build/soak.json
-```
-
-Production distribution requires a clean checkout, explicit `TUCK_SIGN_IDENTITY='Developer ID Application: …'`, version/build overrides via `TUCK_VERSION`/`TUCK_BUILD_NUMBER`, and `scripts/release.sh --distribution`. Notarization is separate, opt-in `--notarize --keychain-profile PROFILE`; it submits to Apple. Do not run it without release approval. Development defaults to ad-hoc signing and must not replace an approved installed build just to run checks. Preserve the prior signed artifact for rollback; quit Tuck before switching bundles and verify trust in the GUI after relaunch.
-
-Automated checks do not cover physical shortcuts, real app and window states, multiple displays, permission recovery, Finder launch and upgrade, the login item, or long-running use. Check those by hand on a signed build before distributing it. CI packages artifacts without publishing them. Local checks do not imply CI or Apple notarization has passed.
+**Spaceman Mode** is an experimental menu option that tiles eligible windows in the visible Spaces on each display. The layout makes room when windows appear and grows back when they close or minimize. A minimized or hidden window keeps its place and returns to it when there is room. Spaceman adjusts splits when an app needs a larger window, and retries windows that didn't fit once space opens up. Drag or snap a tiled window yourself to float it for the rest of the session. Turning the mode off leaves windows where they are.
 
 ## Adjust from the terminal
 
-`tuckctl` comes with the app. Use `/Applications/Tuck.app/Contents/MacOS/tuckctl` or add that directory to your PATH. A running Tuck reloads changes made through the CLI.
+`tuckctl` comes with the app at `/Applications/Tuck.app/Contents/MacOS/tuckctl`; add that directory to your PATH to call it by name. A running Tuck reloads changes made through the CLI.
 
 ```sh
 tuckctl
@@ -59,16 +60,16 @@ tuckctl ignore com.apple.finder
 tuckctl reset
 ```
 
-`margin` is 0–48, `edge` is 2–32, and `corner` is 48–280. Switches are `drag`, `restore`, `highlight`, `tight`, and `folds`, each `on` or `off`. A shortcut needs Control, Option, or Command, written as `ctrl+opt+left` or `⌃⌥←`. The `folds` switch enables Shift–Option–Arrow layout cycling.
+`margin` is 0–48, `edge` is 2–32, and `corner` is 48–280. The switches are `drag`, `restore`, `highlight`, `tight`, and `folds`, each `on` or `off`; `folds` turns on Shift–Option–Arrow layout cycling. A shortcut needs Control, Option, or Command, written as `ctrl+opt+left` or `⌃⌥←`.
 
-The Codex preference **Reduce snap animation in Codex** is off by default. Enable it in Settings or with `tuckctl set codexsnap on`; `tuckctl set codexsnap off` restores the default. For a snap that both moves and resizes a Codex window, Tuck briefly switches off that app’s enhanced accessibility behavior and verifies restoration before returning. VoiceOver, Switch Control, and explicit Electron accessibility requests bypass this option. Other applications keep their normal placement behavior.
+**Reduce snap animation in Codex** is off by default. Turn it on in Settings or with `tuckctl set codexsnap on`. For a snap that both moves and resizes a Codex window, Tuck briefly switches off that app's enhanced accessibility behavior and checks that it is restored before returning. VoiceOver, Switch Control, and explicit Electron accessibility requests bypass this option. Other apps keep their normal behavior.
 
 ### Configure Tuck with an agent
 
-Ask your agent to use the bundled `tuckctl` to inspect and change settings. For example, “Set gaps to six points, turn off edge snapping, and leave Photoshop alone. Show me what will change first.”
+Ask your agent to use the bundled `tuckctl` to inspect and change settings. For example: "Set gaps to six points, turn off edge snapping, and leave Photoshop alone. Show me what will change first."
 
-1. Run `tuckctl capabilities --json` for setting types, bounds, and layout IDs. Run `tuckctl show --json` for the current configuration and revision.
-2. Create a JSON plan. Replace `<revision>` with the exact revision returned by `show`.
+1. Run `tuckctl capabilities --json` for setting types, bounds, and layout IDs, and `tuckctl show --json` for the current configuration and its revision.
+2. Write a JSON plan. Replace `<revision>` with the exact revision `show` returned.
 
    ```json
    {
@@ -82,34 +83,41 @@ Ask your agent to use the bundled `tuckctl` to inspect and change settings. For 
    }
    ```
 
-3. Run `tuckctl apply --dry-run --json < plan.json` to validate and preview. Review the returned `before` and `after` snapshots. Run `tuckctl apply --json < plan.json` to save the batch. If the revision changed, read the new configuration and preview again.
-4. Run `tuckctl doctor --json` to verify a fresh running app reports the same `snapshot.settingsRevision` as the applied `after.revision`. Allow a few seconds for the heartbeat. Run `tuckctl undo --json` to undo the last agent batch while its settings are still current.
+3. Run `tuckctl apply --dry-run --json < plan.json` to validate and preview, and review the returned `before` and `after` snapshots. Run `tuckctl apply --json < plan.json` to save the batch. If the revision changed in between, read the configuration and preview again.
+4. Run `tuckctl doctor --json` and check that the running app reports the same `snapshot.settingsRevision` as the applied `after.revision`; the heartbeat can take a few seconds. Run `tuckctl undo --json` to undo the last agent batch while its settings are still current.
 
-Operations run in order. Use `{"op":"bind","layout":"left","shortcut":"ctrl+opt+left"}`, `{"op":"unbind","layout":"left"}`, or `{"op":"unignore","bundleID":"com.example.app"}` for other changes. Unbind both old shortcuts before swapping them. JSON failures use a nonzero exit status and an `error` object on stderr. The interface manages persistent preferences such as shortcuts, spacing, and drag behavior.
+Operations run in order. Use `{"op":"bind","layout":"left","shortcut":"ctrl+opt+left"}`, `{"op":"unbind","layout":"left"}`, or `{"op":"unignore","bundleID":"com.example.app"}` for other changes, and unbind both old shortcuts before swapping them. JSON failures exit nonzero with an `error` object on stderr.
 
-## Defaults
+## Privacy
 
-| Command | Shortcut |
-|---|---|
-| Left / Right / Top / Bottom | ⌃⌥ ← → ↑ ↓ |
-| Quarters | ⌃⌥ U I J K |
-| Thirds | ⌃⌥ D F G |
-| Two thirds | ⌃⌥ E R T |
-| Maximize / Center / Restore | ⌃⌥ ↩ / C / ⌫ |
-| Next / previous display | ⌃⌥⌘ → ← |
+Tuck moves and resizes windows through Accessibility. Runtime Health in Settings and `tuckctl doctor` show counters and the last window operation's outcome; ordinary typed keys, window titles, and document contents are never recorded.
 
-Vertical thirds use the same keys with Shift. Any shortcut can be recorded again in Settings.
+## Build from source
 
-Tap a half-screen shortcut twice on the same window to use its second preset. You can tap quickly or wait until the window settles into the first preset before pressing again. Holding the arrow down counts as one press.
+```sh
+swift test
+scripts/package-app.sh
+```
 
-| Default shortcut | First press | Second press |
-|---|---|---|
-| ⌃⌥ ← | Left half | Left third |
-| ⌃⌥ ↑ | Top half | Center third, full height |
-| ⌃⌥ → | Right half | Right third |
-| ⌃⌥ ↓ | Bottom half | Fill available screen area |
+These commands work from a Git checkout or an extracted source ZIP. ZIP builds record the source revision as `unknown` and set the dirty flag, because Git cannot verify the extracted files.
 
-Drag zones: screen edges are halves, corners are quarters, and the middle third of the top edge fills the screen. Edge thickness, corner length, margins, and tight-to-edge spacing are in Settings.
+The icon shows a small pane tucked into the corner of a larger workspace. `swift scripts/generate-icon.swift` generates the Dock icon and the monochrome menu bar mark.
+
+## Production validation
+
+`tuckctl doctor` (or `doctor --json`) reads the GUI's privacy-safe heartbeat, not the CLI's Accessibility trust. Exit 0 means a fresh live GUI snapshot reports trust and an active keyboard tap; 1 is degraded; 2 is missing, corrupt, offline, or stale. It does not prove that a physical shortcut moved a window.
+
+```sh
+# Development artifacts only; no installation, upload or notarization.
+TUCK_BUILD_PATH=/tmp/tuck-build bash scripts/release.sh --development --smoke build/candidate
+(cd build/candidate && shasum -a 256 -c SHA256SUMS)
+# Bounded read-only sampling of an existing process, not an automatic launch.
+bash scripts/soak-sample.sh --pid PID --samples 120 --interval 5 --format json --output build/soak.json
+```
+
+Production distribution requires a clean checkout, an explicit `TUCK_SIGN_IDENTITY='Developer ID Application: …'`, version and build overrides through `TUCK_VERSION` and `TUCK_BUILD_NUMBER`, and `scripts/release.sh --distribution`. Notarization is a separate, opt-in `--notarize --keychain-profile PROFILE` that submits to Apple; don't run it without release approval. Development builds are ad-hoc signed and must not replace an approved installed build just to run checks. Keep the previous signed build for rollback, quit Tuck before switching bundles, and check trust in the GUI after relaunch.
+
+Automated checks do not cover physical shortcuts, real app and window states, multiple displays, permission recovery, Finder launch and upgrade, the login item, or long-running use. Check those by hand on a signed build before distributing it. CI packages artifacts without publishing them. Local checks do not imply CI or Apple notarization has passed.
 
 ## License
 
