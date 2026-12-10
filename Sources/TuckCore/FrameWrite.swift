@@ -58,6 +58,12 @@ public enum FrameWrite {
         }
         if sizeFirst { size() }
         if move { position() }
+        // An app still animating an earlier move drops the size-first write too, so
+        // write the size again once this move lands; resizing to the same size is a no-op.
+        if sizeFirst, move, let settle {
+            settle { size(); completion() }
+            return
+        }
         guard resize && !sizeFirst else { completion(); return }
         // Some apps (Chrome) drop a size write while a move is still animating, and
         // others cap it at the old corner, so resize only once the move has landed.
