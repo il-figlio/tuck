@@ -114,7 +114,7 @@ scripts/package-app.sh
 
 These commands work from a Git checkout or an extracted source ZIP. ZIP builds record the source revision as `unknown` and set the dirty flag, because Git cannot verify the extracted files.
 
-The icon shows a small pane tucked into the corner of a larger workspace. `swift scripts/generate-icon.swift` generates the Dock icon and the monochrome menu bar mark.
+The icon is a cream Mac window snapped to the left half, on a dark green tile, from the shared duotone app icon set. `swift scripts/generate-icon.swift` draws it as vector shapes and generates the Dock icon and the monochrome menu bar mark.
 
 ## Production validation
 

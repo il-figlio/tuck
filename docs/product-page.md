@@ -38,6 +38,10 @@ Tuck moves windows through macOS Accessibility. It never records ordinary typed 
 - GitHub About: Menu-bar window manager for macOS. Snap windows to halves, thirds, quarters, or another display.
 - App Store style subtitle (30 characters): Snap windows into place
 
+## Icon
+
+A cream Mac window snapped to the left half, on a dark green tile (#2E4A35 and #F4EADA), from the shared duotone app icon set. `Support/TuckIcon.png` is the 512 px render; `scripts/generate-icon.swift` draws any size.
+
 ## Media
 
 All files are in `docs/media/` and show only demo windows and made-up text.

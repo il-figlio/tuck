@@ -14,31 +14,23 @@ func color(_ rgb: UInt32) -> NSColor {
             blue: CGFloat(rgb & 255) / 255, alpha: 1)
 }
 
-// A small pane sits in the open corner of a larger workspace.
-func drawMark(_ context: CGContext, base: CGColor, inset: CGColor) {
-    let workspace = CGMutablePath()
-    workspace.move(to: CGPoint(x: 14, y: 11))
-    workspace.addLine(to: CGPoint(x: 46, y: 11))
-    workspace.addQuadCurve(to: CGPoint(x: 50, y: 15), control: CGPoint(x: 50, y: 11))
-    workspace.addLine(to: CGPoint(x: 50, y: 29))
-    workspace.addQuadCurve(to: CGPoint(x: 47, y: 32), control: CGPoint(x: 50, y: 32))
-    workspace.addLine(to: CGPoint(x: 35, y: 32))
-    workspace.addQuadCurve(to: CGPoint(x: 32, y: 35), control: CGPoint(x: 32, y: 32))
-    workspace.addLine(to: CGPoint(x: 32, y: 48))
-    workspace.addQuadCurve(to: CGPoint(x: 29, y: 51), control: CGPoint(x: 32, y: 51))
-    workspace.addLine(to: CGPoint(x: 14, y: 51))
-    workspace.addQuadCurve(to: CGPoint(x: 10, y: 47), control: CGPoint(x: 10, y: 51))
-    workspace.addLine(to: CGPoint(x: 10, y: 15))
-    workspace.addQuadCurve(to: CGPoint(x: 14, y: 11), control: CGPoint(x: 10, y: 11))
-    workspace.closeSubpath()
-    context.setFillColor(base)
-    context.addPath(workspace)
-    context.fillPath()
-
-    context.setFillColor(inset)
-    context.addPath(CGPath(roundedRect: CGRect(x: 38, y: 38, width: 16, height: 16),
-                           cornerWidth: 3, cornerHeight: 3, transform: nil))
-    context.fillPath()
+// The shared duotone mark: a Mac window, cream on the tile, snapped to the left half.
+// Drawn in a 128-unit square with y pointing down, matching the approved 128 px tile.
+func drawMark(_ context: CGContext, color fill: CGColor) {
+    context.saveGState()
+    context.translateBy(x: 0, y: 128)
+    context.scaleBy(x: 1, y: -1)
+    let window = CGMutablePath()
+    window.addRoundedRect(in: CGRect(x: 13, y: 23, width: 102, height: 82), cornerWidth: 10, cornerHeight: 10)
+    window.addRoundedRect(in: CGRect(x: 22, y: 40, width: 84, height: 56), cornerWidth: 4, cornerHeight: 4)
+    for x in [25.0, 34.0, 43.0] {
+        window.addEllipse(in: CGRect(x: x - 3, y: 27.5, width: 6, height: 6))
+    }
+    window.addRoundedRect(in: CGRect(x: 27, y: 45, width: 34, height: 46), cornerWidth: 3, cornerHeight: 3)
+    context.setFillColor(fill)
+    context.addPath(window)
+    context.fillPath(using: .evenOdd)
+    context.restoreGState()
 }
 
 func render(_ pixels: Int) throws -> Data {
@@ -52,19 +44,13 @@ func render(_ pixels: Int) throws -> Data {
     let cg = context.cgContext
     cg.scaleBy(x: CGFloat(pixels) / 1024, y: CGFloat(pixels) / 1024)
     let tile = CGPath(roundedRect: CGRect(x: 64, y: 64, width: 896, height: 896),
-                      cornerWidth: 198, cornerHeight: 198, transform: nil)
-    cg.saveGState()
+                      cornerWidth: 196, cornerHeight: 196, transform: nil)
+    cg.setFillColor(color(0x2E4A35).cgColor)
     cg.addPath(tile)
-    cg.clip()
-    let colors = [color(0x112D25).cgColor, color(0x285447).cgColor]
-    let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
-                              colors: colors as CFArray, locations: [0, 1])!
-    cg.drawLinearGradient(gradient, start: CGPoint(x: 845, y: 95), end: CGPoint(x: 180, y: 880),
-                          options: [.drawsBeforeStartLocation, .drawsAfterEndLocation])
-    cg.restoreGState()
-    cg.translateBy(x: 96, y: 96)
-    cg.scaleBy(x: 13, y: 13)
-    drawMark(cg, base: color(0xFAF7EF).cgColor, inset: color(0xB8E8C4).cgColor)
+    cg.fillPath()
+    cg.translateBy(x: 64, y: 64)
+    cg.scaleBy(x: 7, y: 7)
+    drawMark(cg, color: color(0xF4EADA).cgColor)
     return bitmap.representation(using: .png, properties: [:])!
 }
 
@@ -72,8 +58,9 @@ func writeMenuIcon(to url: URL) {
     var box = CGRect(x: 0, y: 0, width: 18, height: 18)
     let pdf = CGContext(url as CFURL, mediaBox: &box, nil)!
     pdf.beginPDFPage(nil)
-    pdf.scaleBy(x: 18 / 64, y: 18 / 64)
-    drawMark(pdf, base: NSColor.black.cgColor, inset: NSColor.black.cgColor)
+    pdf.translateBy(x: -1, y: -1)
+    pdf.scaleBy(x: 20 / 128, y: 20 / 128)
+    drawMark(pdf, color: NSColor.black.cgColor)
     pdf.endPDFPage()
     pdf.closePDF()
 }
