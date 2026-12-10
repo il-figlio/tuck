@@ -59,11 +59,15 @@ final class FrameWriteTests: XCTestCase {
         }
         XCTAssertEqual(snap(settling: false).height, 1032)
         XCTAssertEqual(snap(settling: true), left)
-        var immediate: [String] = []
+        // Chrome drops a size write while its move animates, even when the new size
+        // would fit at the old corner, so every move that also resizes waits.
+        var writes: [String] = [], settled: [() -> Void] = []
         FrameWrite.apply(from: CGRect(x: 300, y: 832, width: 800, height: 500), to: left, within: screen,
-                         position: { immediate.append("position") }, size: { immediate.append("size") },
-                         settle: { _ in XCTFail("a resize that fits in place must not wait") })
-        XCTAssertEqual(immediate, ["position", "size"])
+                         position: { writes.append("position") }, size: { writes.append("size") },
+                         settle: { settled.append($0) })
+        XCTAssertEqual(writes, ["position"], "size must wait even when it fits in place")
+        settled.forEach { $0() }
+        XCTAssertEqual(writes, ["position", "size"])
     }
 
     func testMoveWaitResizesWhenTheCornerLandsAtTheLimitOrOnCancel() {
@@ -88,9 +92,9 @@ final class FrameWriteTests: XCTestCase {
         XCTAssertEqual(landed.polls, 12)
         XCTAssertEqual(landed.result, true)
         let stuck = run(landsAfter: nil)
-        XCTAssertEqual(stuck.polls, 25, "0.5 s at 20 ms")
+        XCTAssertEqual(stuck.polls, 50, "1 s at 20 ms")
         XCTAssertEqual(stuck.result, true)
-        XCTAssertEqual(run(landsAfter: nil, unreadable: true).polls, 25, "an unreadable window waits the full limit")
+        XCTAssertEqual(run(landsAfter: nil, unreadable: true).polls, 50, "an unreadable window waits the full limit")
         let cancelled = run(landsAfter: nil, current: { $0 < 3 })
         XCTAssertEqual(cancelled.polls, 3)
         XCTAssertEqual(cancelled.result, false)

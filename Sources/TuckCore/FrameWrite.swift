@@ -7,7 +7,7 @@ public enum FrameWrite {
     /// inside it is capped by the space below the old origin and cuts the move short.
     /// Measured on TextEdit: the move lands after about 0.23 s.
     public static let movePollInterval: TimeInterval = 0.02
-    public static let moveSettleLimit: TimeInterval = 0.5
+    public static let moveSettleLimit: TimeInterval = 1.0
 
     /// Polls until the window's top-left corner reads back at `wanted` or `limit`
     /// passes, then calls `then(true)`. A failed read keeps waiting. Calls `then(false)`
@@ -59,11 +59,9 @@ public enum FrameWrite {
         if sizeFirst { size() }
         if move { position() }
         guard resize && !sizeFirst else { completion(); return }
-        // The new size at the old top-left corner would cross the work area, so the
-        // app would cap it there unless the move has landed first.
-        let sizedInPlace = CGRect(x: current.minX, y: current.maxY - wanted.height,
-                                  width: wanted.width, height: wanted.height)
-        if move, let settle, let visible, !visible.contains(sizedInPlace) {
+        // Some apps (Chrome) drop a size write while a move is still animating, and
+        // others cap it at the old corner, so resize only once the move has landed.
+        if move, let settle {
             settle { size(); completion() }
         } else {
             size()
