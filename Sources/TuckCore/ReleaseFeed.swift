@@ -10,6 +10,7 @@ public enum ReleaseFeed {
         struct Asset: Decodable { let name: String }
         let tag_name: String
         let draft: Bool
+        let prerelease: Bool
         let assets: [Asset]
     }
 
@@ -20,7 +21,7 @@ public enum ReleaseFeed {
         guard let current = version(installed) else { return nil }
         let releases = try JSONDecoder().decode([Release].self, from: data)
         let candidates = releases.compactMap { release -> (tag: String, parts: [Int])? in
-            guard !release.draft,
+            guard !release.draft, !release.prerelease,
                   release.assets.contains(where: { $0.name == "Tuck.dmg" || $0.name == "Tuck.zip" }),
                   let parts = version(release.tag_name), current.lexicographicallyPrecedes(parts)
             else { return nil }

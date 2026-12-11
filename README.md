@@ -14,7 +14,7 @@ Tuck requires macOS 14 or later.
 
 Quit Magnet before opening Tuck. Tuck uses the same shortcut family (⌃⌥ plus an arrow or a letter), and macOS gives a shortcut to whichever app registered it first.
 
-Launch at login is in Settings. **Check for Updates** in the menu compares your version with published downloads.
+Launch at login is in Settings. **Check for Updates** in the menu looks for newer stable releases on GitHub. It skips drafts and prereleases.
 
 ## Snap with the keyboard
 
@@ -24,10 +24,12 @@ Launch at login is in Settings. **Check for Updates** in the menu compares your 
 | Quarters | ⌃⌥ U I J K |
 | Thirds | ⌃⌥ D F G |
 | Two thirds | ⌃⌥ E R T |
+| Top / Middle / Bottom third | ⌃⌥⇧ ↑ F ↓ |
+| Top / Middle / Bottom two thirds | ⌃⌥⇧ E R T |
 | Maximize / Center / Restore | ⌃⌥ ↩ / C / ⌫ |
 | Next / previous display | ⌃⌥⌘ → ← |
 
-Vertical thirds use the same keys with Shift. You can record any shortcut again in Settings.
+You can record any shortcut again in Settings.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/media/layouts-dark.png">
@@ -103,7 +105,7 @@ Operations run in order. Use `{"op":"bind","layout":"left","shortcut":"ctrl+opt+
 
 ## Privacy
 
-Tuck moves and resizes windows through Accessibility. Runtime Health in Settings and `tuckctl doctor` show counters and the last window operation's outcome; ordinary typed keys, window titles, and document contents are never recorded.
+Tuck moves and resizes windows through Accessibility. Runtime Health in Settings and `tuckctl doctor` show counters and the last window operation's outcome. The doctor also reports the most recent failed operation since launch, even after a successful snap. Tuck never records ordinary typed keys, window titles, or document contents.
 
 ## Build from source
 

@@ -62,6 +62,7 @@ public struct HealthSnapshot: Codable, Equatable {
     public internal(set) var lastMatchedCommand: HealthCommandEvent?
     public internal(set) var lastPlacement: HealthCommandEvent?
     public internal(set) var lastAXOperation: HealthAXEvent?
+    public internal(set) var lastAXFailure: HealthAXEvent?
     public internal(set) var settingsRevision: String?
     public internal(set) var spaceman: SpacemanHealth?
 
@@ -158,9 +159,13 @@ public final class HealthCollector: @unchecked Sendable {
         let milliseconds = duration.isFinite ? max(0, duration) * 1_000 : 0
         lock.lock(); defer { lock.unlock() }
         bump(.axOperations)
-        if result != .success && result != .cancelled { bump(.axFailures) }
-        state.lastAXOperation = HealthAXEvent(operation: operation, result: result,
+        let event = HealthAXEvent(operation: operation, result: result,
             durationMilliseconds: milliseconds.isFinite ? milliseconds : 0, timestamp: date)
+        state.lastAXOperation = event
+        if result != .success && result != .cancelled {
+            bump(.axFailures)
+            state.lastAXFailure = event
+        }
     }
 
     private func bump(_ counter: HealthCounter) {
@@ -207,7 +212,9 @@ public struct HealthStore {
         guard value.schemaVersion == 1, value.pid > 0, !value.executablePath.isEmpty,
               value.timestamp.timeIntervalSince1970.isFinite,
               value.startedAt.timeIntervalSince1970.isFinite,
-              value.lastAXOperation.map({ $0.durationMilliseconds.isFinite && $0.durationMilliseconds >= 0 }) ?? true,
+              [value.lastAXOperation, value.lastAXFailure].compactMap({ $0 }).allSatisfy({
+                  $0.durationMilliseconds.isFinite && $0.durationMilliseconds >= 0
+              }),
               value.lastMatchedCommand.map({ Catalog.command(hotkeyID: $0.commandID) != nil || (201...204).contains($0.commandID) }) ?? true,
               value.lastPlacement.map({ Catalog.command(hotkeyID: $0.commandID) != nil }) ?? true
         else { throw HealthStoreError.invalidSnapshot }
@@ -245,8 +252,9 @@ public struct HealthDoctorReport: Codable {
             if let event = s.lastPlacement, let command = Catalog.command(hotkeyID: event.commandID) {
                 lines.append("Last requested layout: \(command.id) at \(event.timestamp.ISO8601Format())")
             }
-            if let event = s.lastAXOperation {
-                lines.append("Last AX: \(event.operation.rawValue) → \(event.result.rawValue), \(String(format: "%.1f", event.durationMilliseconds))ms at \(event.timestamp.ISO8601Format())")
+            for (label, value) in [("Last AX", s.lastAXOperation), ("Last AX failure", s.lastAXFailure)] {
+                guard let event = value else { continue }
+                lines.append("\(label): \(event.operation.rawValue) → \(event.result.rawValue), \(String(format: "%.1f", event.durationMilliseconds))ms at \(event.timestamp.ISO8601Format())")
             }
         }
         lines += issues

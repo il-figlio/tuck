@@ -120,6 +120,23 @@ final class HealthTests: XCTestCase {
         XCTAssertEqual(c.snapshot().counters[.axFailures], 1)
     }
 
+    func testDoctorRetainsLatestFailureAfterCancellationAndRecovery() throws {
+        let c = collector()
+        c.updateRuntime(trust: .trusted, tapStatus: .active)
+        c.recordAX(.resolveWindow, result: .noWindow, duration: 0.001)
+        c.recordAX(.setFrame, result: .timedOut, duration: 0.75)
+        c.recordAX(.restore, result: .cancelled, duration: 0.01)
+        c.recordAX(.readFrame, result: .success, duration: 0.025)
+        try store.write(c.snapshot())
+
+        let report = HealthDoctor.inspect(store: store, now: now, isAlive: { _ in true })
+        XCTAssertEqual(report.status, .healthy)
+        XCTAssertEqual(report.snapshot?.counters[.axFailures], 2)
+        XCTAssertEqual(report.snapshot?.lastAXFailure?.durationMilliseconds, 750)
+        XCTAssertTrue(report.text.contains("Last AX failure: setFrame → timedOut"))
+        XCTAssertTrue(report.text.contains("Last AX: readFrame → success"))
+    }
+
     func testConcurrentCollectorUpdatesHaveNoLostCounts() {
         let c = collector()
         DispatchQueue.concurrentPerform(iterations: 2_000) { _ in
