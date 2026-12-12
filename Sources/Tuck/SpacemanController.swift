@@ -466,7 +466,7 @@ final class SpacemanController: NSObject {
                 }
                 if let entry = visible[id], entry.pid == placement.window.pid,
                    SpacemanLayout.fits(entry.frame, in: placement.target, gap: placement.gap) {
-                    memory.rememberFirst(id: id, frame: placement.before)
+                    memory.rememberFirst(id: id, pid: entry.pid, frame: placement.before)
                     tiles[id] = placement.target
                     lastFrames[id] = entry.frame
                     pending[id] = nil

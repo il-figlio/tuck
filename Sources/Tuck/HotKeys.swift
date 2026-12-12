@@ -24,8 +24,6 @@ private func tuckTapCallback(_ proxy: CGEventTapProxy, _ type: CGEventType,
     return Unmanaged<HotKeyCenter>.fromOpaque(userInfo).takeUnretainedValue().receive(type: type, event: event)
 }
 
-enum ShiftOptionArrow { case left, right, down, up }
-
 /// Public entry points and delivery are main-thread-only. Tap state, routing,
 /// and recovery are serialized on KeyboardRunLoop, never on AppKit's run loop.
 final class HotKeyCenter {
@@ -35,7 +33,6 @@ final class HotKeyCenter {
     private init() {}
     var onDiscardedShortcut: (() -> Void)?
     var onCommand: ((UInt32, TimeInterval, pid_t) -> Void)?
-    var onArrow: ((ShiftOptionArrow) -> Void)?
     /// Delivered on main, only when the privacy-safe status changes.
     var onDiagnostics: ((KeyboardDiagnostics) -> Void)?
     var onHealthEvent: ((HealthCounter) -> Void)?
@@ -199,12 +196,11 @@ final class HotKeyCenter {
         let flags = event.flags
         let mods = ShortcutMatch.carbonModifiers(control: flags.contains(.maskControl),
             option: flags.contains(.maskAlternate), shift: flags.contains(.maskShift), command: flags.contains(.maskCommand))
-        let id = commands[Shortcut(keyCode: keyCode, carbonModifiers: mods)]
-        let arrow: ShiftOptionArrow?
+        var id = commands[Shortcut(keyCode: keyCode, carbonModifiers: mods)]
         if id == nil, foldWithShiftOptionArrows, mods == CarbonMod.shift | CarbonMod.option {
-            arrow = [123: ShiftOptionArrow.left, 124: .right, 125: .down, 126: .up][keyCode]
-        } else { arrow = nil }
-        guard arrow != nil || id != nil else { return Unmanaged.passUnretained(event) }
+            id = [123: 201, 124: 202, 125: 203, 126: 204][keyCode]
+        }
+        guard let id else { return Unmanaged.passUnretained(event) }
         let ticket = generation
         let timestamp = ProcessInfo.processInfo.systemUptime
         DispatchQueue.main.async { [weak self] in
@@ -213,7 +209,7 @@ final class HotKeyCenter {
                 self.onDiscardedShortcut?()
                 return
             }
-            if let arrow { self.onArrow?(arrow) } else if let id { self.onCommand?(id, timestamp, target) }
+            self.onCommand?(id, timestamp, target)
         }
         return nil
     }
@@ -270,11 +266,9 @@ final class HotKeyCenter {
         precondition(Thread.isMainThread)
         let center = HotKeyCenter()
         var received: [UInt32] = []
-        var arrows = 0
         center.onCommand = { id, _, pid in
             if pid == 123 { received.append(id) }
         }
-        center.onArrow = { _ in arrows += 1 }
         let completed = DispatchSemaphore(value: 0)
         var routed = false
         CFRunLoopPerformBlock(KeyboardRunLoop.shared.runLoop, CFRunLoopMode.commonModes.rawValue) {
@@ -309,7 +303,7 @@ final class HotKeyCenter {
         // progress. Queue ordering, not a timing benchmark, is the assertion.
         guard completed.wait(timeout: .now() + 2) == .success else { return false }
         let deadline = Date().addingTimeInterval(2)
-        while received.count + arrows < 4, Date() < deadline {
+        while received.count < 4, Date() < deadline {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
         // A recognized shortcut can become stale while main is busy switching targets.
@@ -328,6 +322,6 @@ final class HotKeyCenter {
             RunLoop.main.run(until: Date().addingTimeInterval(0.01))
         }
         center.unregister()
-        return routed && received == [1, 1, 2] && arrows == 1 && staleConsumed && discarded == 1
+        return routed && received == [1, 1, 201, 2] && staleConsumed && discarded == 1
     }
 }

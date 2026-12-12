@@ -95,6 +95,18 @@ public enum SnapGeometry {
         )
     }
 
+    public static func restored(_ frame: CGRect, displays: [Display]) -> CGRect? {
+        let areas = displays.map(\.visibleFrame).filter { !$0.isEmpty }
+        if areas.contains(where: { $0.contains(frame) }) { return frame }
+        func distance(_ area: CGRect) -> CGFloat {
+            let dx = max(area.minX - frame.midX, frame.midX - area.maxX, 0)
+            let dy = max(area.minY - frame.midY, frame.midY - area.maxY, 0)
+            return dx * dx + dy * dy
+        }
+        guard let nearest = areas.min(by: { distance($0) < distance($1) }) else { return nil }
+        return fitted(frame, in: nearest)
+    }
+
     public static func adjacent(window: CGRect, displays: [Display], forward: Bool) -> CGRect {
         guard !displays.isEmpty else { return window }
         let center = CGPoint(x: window.midX, y: window.midY)
@@ -103,11 +115,12 @@ public enum SnapGeometry {
         let next = displays[(index + step) % displays.count]
         let source = displays[index].visibleFrame
         let dest = next.visibleFrame
+        return fitted(window.offsetBy(dx: dest.minX - source.minX, dy: dest.minY - source.minY), in: dest)
+    }
+
+    private static func fitted(_ window: CGRect, in dest: CGRect) -> CGRect {
         let size = CGSize(width: min(window.width, dest.width), height: min(window.height, dest.height))
-        var origin = CGPoint(
-            x: dest.minX + (window.minX - source.minX),
-            y: dest.minY + (window.minY - source.minY)
-        )
+        var origin = window.origin
         origin.x = min(max(origin.x, dest.minX), dest.maxX - size.width)
         origin.y = min(max(origin.y, dest.minY), dest.maxY - size.height)
         return CGRect(origin: origin, size: size)

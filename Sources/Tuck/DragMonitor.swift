@@ -2,16 +2,29 @@ import AppKit
 import TuckCore
 
 final class FrameMemory {
-    private(set) var original: [UInt32: CGRect] = [:]
+    private var original: [UInt32: (pid: pid_t, frame: CGRect)] = [:]
+    private var nextCleanup: TimeInterval = 0
 
-    func rememberFirst(id: UInt32, frame: CGRect) {
-        if original[id] == nil {
-            original[id] = frame
-        }
+    func frame(id: UInt32, pid: pid_t) -> CGRect? {
+        guard let entry = original[id], entry.pid == pid else { return nil }
+        return entry.frame
+    }
+
+    func rememberFirst(id: UInt32, pid: pid_t, frame: CGRect) {
+        if original[id]?.pid != pid { original[id] = (pid, frame) }
+    }
+
+    func pruneClosedWindows() {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard !original.isEmpty, now >= nextCleanup else { return }
+        nextCleanup = now + 30
+        guard let owners = WindowAX.windowOwners() else { return }
+        original = original.filter { owners[$0.key] == $0.value.pid }
     }
 
     func restore(_ window: AXUIElement, from current: CGRect?, to frame: CGRect, id: UInt32) {
-        WindowAX.setFrame(window, frame, from: current, windowID: id) { [weak self] in
+        guard let target = SnapGeometry.restored(frame, displays: WindowAX.displays()) else { return }
+        WindowAX.setFrame(window, target, from: current, windowID: id) { [weak self] in
             self?.original.removeValue(forKey: id)
         }
     }
@@ -174,7 +187,7 @@ final class DragMonitor {
             grab: grab,
             mouseDown: mouse,
             armed: false,
-            originalSize: memory.original[grab.windowID]?.size
+            originalSize: memory.frame(id: grab.windowID, pid: grab.pid)?.size
         )
     }
 
@@ -229,7 +242,7 @@ final class DragMonitor {
             restore: restore,
             resolve: { WindowAX.element(pid: session.grab.pid, windowID: session.grab.windowID) },
             snap: { window, target in
-                memory.rememberFirst(id: session.grab.windowID, frame: session.grab.frame)
+                memory.rememberFirst(id: session.grab.windowID, pid: session.grab.pid, frame: session.grab.frame)
                 WindowAX.setFrame(window, target, from: releasedFrame, windowID: session.grab.windowID)
                 TuckLog.write("drag snap")
             }, unsnap: { window, originalSize in

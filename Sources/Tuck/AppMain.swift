@@ -28,7 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         let preferences = PreferencesController(model: model)
         self.preferences = preferences
-        preferences.onVisibilityChanged = { [weak self] in self?.updateActivationPolicy() }
+        preferences.onVisibilityChanged = { [weak self] in
+            self?.updateActivationPolicy()
+            self?.refreshInput()
+        }
         updateActivationPolicy()
         drag = DragMonitor(model: model, memory: memory)
         spaceman.onStateChange = { [weak self] enabled in
@@ -48,12 +51,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKeyCenter.shared.onCommand = { id, timestamp, target in
             HealthRuntime.shared.collector.recordMatchedCommand(id)
             AppDelegate.shared?.perform(hotkeyID: id, keyboard: (timestamp, target))
-        }
-        HotKeyCenter.shared.onArrow = { arrow in
-            let id: UInt32
-            switch arrow { case .left: id = 201; case .right: id = 202; case .down: id = 203; case .up: id = 204 }
-            HealthRuntime.shared.collector.recordMatchedCommand(id)
-            AppDelegate.shared?.perform(arrow: arrow)
         }
         model.onChange = { [weak self] in
             guard let self else { return }
@@ -119,7 +116,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let result: Result<ReleaseFeed.Download?, Error>
             do {
                 let (data, response) = try await URLSession.shared.data(for: request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+                guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+                try ReleaseFeed.validate(http)
                 result = .success(try ReleaseFeed.newerDownload(in: data, installed: installed))
             } catch {
                 result = .failure(error)
@@ -130,31 +128,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func presentUpdateResult(_ result: Result<ReleaseFeed.Download?, Error>, installed: String) {
+    static func updateAlert(_ result: Result<ReleaseFeed.Download?, Error>, installed: String) -> NSAlert {
         let alert = NSAlert()
-        var downloads: URL?
         switch result {
         case .success(let release?):
             alert.messageText = "Tuck \(release.version) is available"
             alert.informativeText = "You have Tuck \(installed)."
-            downloads = release.page
+            alert.addButton(withTitle: "View Downloads")
+            alert.addButton(withTitle: "Cancel")
         case .success(nil):
             alert.messageText = "No newer public release"
             alert.informativeText = "You have Tuck \(installed)."
-        case .failure:
-            alert.messageText = "Could not check for updates"
-            alert.informativeText = "Try again later or open the public downloads page."
-            downloads = ReleaseFeed.downloadsPage
+            alert.addButton(withTitle: "OK")
+        case .failure(let error):
+            alert.messageText = "Couldn’t check for updates"
+            alert.informativeText = ReleaseFeed.failureMessage(error)
+            alert.addButton(withTitle: "Try Again")
+            alert.addButton(withTitle: "View Downloads")
+            alert.addButton(withTitle: "Cancel")
         }
-        if downloads != nil { alert.addButton(withTitle: "View Downloads") }
-        alert.addButton(withTitle: downloads == nil ? "OK" : "Cancel")
+        return alert
+    }
+
+    private func presentUpdateResult(_ result: Result<ReleaseFeed.Download?, Error>, installed: String) {
+        let alert = Self.updateAlert(result, installed: installed)
         showingUpdateResult = true
         updateActivationPolicy()
         NSApp.activate(ignoringOtherApps: true)
         let response = alert.runModal()
         showingUpdateResult = false
         updateActivationPolicy()
-        if response == .alertFirstButtonReturn, let downloads { NSWorkspace.shared.open(downloads) }
+        switch (result, response) {
+        case (.success(let release?), .alertFirstButtonReturn): NSWorkspace.shared.open(release.page)
+        case (.failure, .alertFirstButtonReturn): checkForUpdates()
+        case (.failure, .alertSecondButtonReturn): NSWorkspace.shared.open(ReleaseFeed.downloadsPage)
+        default: break
+        }
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -165,7 +174,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private var inputRetry: Timer?
-    private var lastArrowFold: (ShiftOptionArrow, Date)?
     private var shortcutRepeat = ShortcutRepeat()
     private var lastTrusted: Bool?
     private var settingsObserver: NSObjectProtocol?
@@ -186,12 +194,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKeyCenter.shared.updateForeground(target: allowShortcuts ? front?.processIdentifier : nil)
         HotKeyCenter.shared.maintain()
         drag?.maintain()
-        guard inputRetry == nil else { return }
-        inputRetry = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] timer in
+        let interval: TimeInterval = !trusted && preferences?.isOpen == true ? 1 : 5
+        guard inputRetry?.timeInterval != interval else { return }
+        inputRetry?.invalidate()
+        inputRetry = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] timer in
             guard let self else { timer.invalidate(); return }
             self.refreshInput()
+            self.memory.pruneClosedWindows()
         }
-        inputRetry?.tolerance = 1
+        inputRetry?.tolerance = interval / 5
     }
 
     @objc private func becameActive() {
@@ -203,72 +214,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         refreshInput()
     }
 
-    /// First press is the larger fold. A second press of the same arrow, or a
-    /// press while the window is already on that fold, uses the other one.
-    func perform(arrow: ShiftOptionArrow) {
-        shortcutRepeat.reset()
-        let now = Date()
-        let repeatPress = lastArrowFold.map { $0.0 == arrow && now.timeIntervalSince($0.1) < 0.45 } ?? false
-        lastArrowFold = (arrow, now)
-        snap(Self.folds(for: arrow), preferSecond: repeatPress)
-    }
-
-    private static func folds(for arrow: ShiftOptionArrow) -> [Placement] {
-        switch arrow {
-        case .left:
-            return [
-                .tile(Tile(columns: 2, rows: 1, column: 0, row: 0)),
-                .tile(Tile(columns: 3, rows: 1, column: 0, row: 0)),
-            ]
-        case .right:
-            return [
-                .tile(Tile(columns: 2, rows: 1, column: 1, row: 0)),
-                .tile(Tile(columns: 3, rows: 1, column: 2, row: 0)),
-            ]
-        case .up:
-            return [
-                .maximize,
-                .tile(Tile(columns: 1, rows: 2, column: 0, row: 1)),
-            ]
-        case .down:
-            return [
-                .tile(Tile(columns: 1, rows: 3, column: 0, row: 1)),
-                .tile(Tile(columns: 1, rows: 2, column: 0, row: 0)),
-            ]
-        }
-    }
-
-    private func snap(_ placements: [Placement], preferSecond: Bool) {
-        guard let app = tracker.target() else {
-            TuckLog.write("fold no target app")
-            return
-        }
-        if let bundle = app.bundleIdentifier, model.settings.ignoredBundleIDs.contains(bundle) { return }
-        let pid = app.processIdentifier
-        guard let window = WindowAX.targetWindow(pid: pid),
-              let current = WindowAX.frame(of: window) else {
-            TuckLog.write("fold no window")
-            return
-        }
-        let displays = WindowAX.displays()
-        guard let display = WindowAX.display(containing: current, among: displays) else { return }
-        let margin = CGFloat(model.settings.margin)
-        let tight = model.settings.fitTightly
-        let frames = placements.compactMap {
-            SnapGeometry.frame(for: $0, visible: display.visibleFrame, margin: margin, fitTightly: tight)
-        }
-        guard !frames.isEmpty else { return }
-        let next: CGRect
-        if let matched = frames.firstIndex(where: { near($0, current) }) {
-            next = frames[(matched + 1) % frames.count]
-        } else if preferSecond, frames.count > 1 {
-            next = frames[1]
-        } else {
-            next = frames[0]
-        }
-        apply(window, id: WindowAX.windowID(window), pid: pid, from: current, to: next)
-    }
-
     private func near(_ wanted: CGRect, _ got: CGRect) -> Bool {
         abs(got.minX - wanted.minX) < 8
             && abs(got.minY - wanted.minY) < 8
@@ -277,8 +222,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func perform(hotkeyID: UInt32, keyboard: (timestamp: TimeInterval, target: pid_t)? = nil) {
-        guard let command = Catalog.command(hotkeyID: hotkeyID) else { return }
-        let alternate = keyboard == nil ? nil : Catalog.repeatedShortcut(for: command)
+        let fold = Catalog.fold(hotkeyID: hotkeyID)
+        guard let command = fold?.first ?? Catalog.command(hotkeyID: hotkeyID) else { return }
+        let alternate = keyboard == nil ? nil : (fold?.second ?? Catalog.repeatedShortcut(for: command))
         if alternate == nil { shortcutRepeat.reset() }
         if let keyboard, NSWorkspace.shared.frontmostApplication?.processIdentifier != keyboard.target {
             shortcutRepeat.reset()
@@ -319,7 +265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         switch selected.placement {
         case .restore:
-            guard let id, let original = memory.original[id] else { return }
+            guard let id, let original = memory.frame(id: id, pid: pid) else { return }
             spaceman.float(id, pid: pid)
             memory.restore(window, from: current, to: original, id: id)
         case .center:
@@ -340,7 +286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func apply(_ window: AXUIElement, id: UInt32?, pid: pid_t, from: CGRect, to: CGRect) {
         if let id {
             spaceman.float(id, pid: pid)
-            memory.rememberFirst(id: id, frame: from)
+            memory.rememberFirst(id: id, pid: pid, frame: from)
         }
         WindowAX.setFrame(window, to, from: from, windowID: id)
     }

@@ -219,7 +219,8 @@ struct CommandStudio: View {
     var body: some View {
         HStack(alignment: .top, spacing: 16) {
             commandList
-            detail
+            ScrollView { detail }
+                .scrollBounceBehavior(.basedOnSize)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }

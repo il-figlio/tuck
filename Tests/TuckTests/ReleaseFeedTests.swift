@@ -3,6 +3,29 @@ import XCTest
 @testable import TuckCore
 
 final class ReleaseFeedTests: XCTestCase {
+    func testUpdateFailuresDistinguishConnectivityAndRateLimitsFromUnavailableReleases() throws {
+        func response(_ status: Int, remaining: String = "4") -> HTTPURLResponse {
+            HTTPURLResponse(url: ReleaseFeed.endpoint, statusCode: status, httpVersion: nil,
+                            headerFields: ["X-RateLimit-Remaining": remaining])!
+        }
+        try ReleaseFeed.validate(response(200, remaining: "0"))
+        for limited in [response(403, remaining: "0"), response(429)] {
+            XCTAssertThrowsError(try ReleaseFeed.validate(limited)) { error in
+                XCTAssertTrue(ReleaseFeed.failureMessage(error).contains("temporarily limited"))
+            }
+        }
+        for status in [403, 404, 503] {
+            XCTAssertThrowsError(try ReleaseFeed.validate(response(status))) { error in
+                XCTAssertTrue(ReleaseFeed.failureMessage(error).contains("public release list"))
+            }
+        }
+        XCTAssertTrue(ReleaseFeed.failureMessage(URLError(.notConnectedToInternet)).contains("internet connection"))
+        XCTAssertTrue(ReleaseFeed.failureMessage(URLError(.timedOut)).contains("too long"))
+        XCTAssertThrowsError(try ReleaseFeed.newerDownload(in: Data(), installed: "1.0.0")) { error in
+            XCTAssertTrue(ReleaseFeed.failureMessage(error).contains("read the release list"))
+        }
+    }
+
     func testSelectsNewestPublishedDownloadNumerically() throws {
         let feed = Data("""
         [

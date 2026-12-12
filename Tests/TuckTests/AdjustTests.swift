@@ -43,6 +43,7 @@ final class AdjustTests: XCTestCase {
     }
 
     func testCodexSnapCompatibilityIsOptInAndSurvivesReload() throws {
+        XCTAssertTrue(Adjust.help.contains("|codexsnap on|off"))
         let legacy = SettingsStore.load(defaults: defaults)
         let oldRevision = try AgentSettings.revision(of: legacy)
         XCTAssertFalse(legacy.reduceCodexSnapAnimation)

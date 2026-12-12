@@ -10,6 +10,9 @@ struct PreferencesView: View {
     @State private var loginEnabled: Bool?
     @State private var updatingLogin = false
     @State private var page = 0
+    @State private var requestedAccess = false
+    @State private var accessMessage: String?
+    @State private var restarting = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -81,8 +84,14 @@ struct PreferencesView: View {
             VStack(alignment: .leading, spacing: 8) {
                 if model.isTranslocated {
                     Text("Quit Tuck, move the downloaded app into Applications in Finder, and open it from there.")
+                } else if let accessMessage {
+                    Text(accessMessage)
+                } else if requestedAccess {
+                    Text("Turn on Tuck in Privacy & Security → Accessibility. Tuck checks automatically while this window is open.")
+                } else if model.settings.didOnboard {
+                    Text("Tuck can no longer move windows. Turn Accessibility back on in System Settings to resume snapping.")
                 } else {
-                    Text("Tuck needs Accessibility to move windows. If the switch is already on and Tuck still cannot move windows, remove the old entry in System Settings and add this copy with the + button.")
+                    Text("Tuck needs Accessibility to move windows. Choose Allow Access, then turn on Tuck in System Settings.")
                 }
                 Text(model.isTranslocated ? "Running from a temporary macOS folder" : (model.bundleURL.path as NSString).abbreviatingWithTildeInPath)
                     .font(.caption)
@@ -90,10 +99,27 @@ struct PreferencesView: View {
                     .textSelection(.enabled)
                 if !model.isTranslocated {
                     HStack {
-                        Button("Allow Access") { _ = WindowAX.isTrusted(prompt: true) }
+                        if requestedAccess {
+                            Button("Check Again") {
+                                AppDelegate.shared?.refreshInput()
+                                if !model.accessibilityTrusted {
+                                    accessMessage = "macOS still reports no access. If Tuck is already on, restart Tuck. If that fails, remove its entry with − and add this copy with +."
+                                }
+                            }
+                        } else {
+                            Button("Allow Access") {
+                                requestedAccess = true
+                                _ = WindowAX.isTrusted(prompt: true)
+                                AppDelegate.shared?.refreshInput()
+                            }
+                        }
                         Button("Open System Settings", action: openAccessibilitySettings)
-                        Button("Show in Finder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([model.bundleURL])
+                        if accessMessage != nil {
+                            Button("Restart Tuck", action: restartTuck).disabled(restarting)
+                        } else {
+                            Button("Show in Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([model.bundleURL])
+                            }
                         }
                     }
                 }
@@ -101,6 +127,10 @@ struct PreferencesView: View {
             .font(.callout)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
+        }
+        .onDisappear {
+            requestedAccess = false
+            accessMessage = nil
         }
     }
 
@@ -326,7 +356,24 @@ struct PreferencesView: View {
         Divider().padding(.leading, 12)
     }
 
+    private func restartTuck() {
+        restarting = true
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: model.bundleURL, configuration: configuration) { app, _ in
+            DispatchQueue.main.async {
+                if let app, app.processIdentifier != ProcessInfo.processInfo.processIdentifier {
+                    NSApp.terminate(nil)
+                } else {
+                    restarting = false
+                    accessMessage = "Tuck couldn’t restart. Quit it and reopen the copy shown below."
+                }
+            }
+        }
+    }
+
     private func openAccessibilitySettings() {
+        requestedAccess = true
         let candidates = [
             "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
             "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",

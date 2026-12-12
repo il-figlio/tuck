@@ -185,6 +185,17 @@ enum WindowAX {
         let frame: CGRect
     }
 
+    // Minimized windows and windows on other Spaces still need their restore frames.
+    static func windowOwners() -> [UInt32: pid_t]? {
+        guard let list = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] else { return nil }
+        var owners: [UInt32: pid_t] = [:]
+        for info in list {
+            if let id = windowNumber(info[kCGWindowNumber as String]),
+               let pid = pidValue(info[kCGWindowOwnerPID as String]) { owners[id] = pid }
+        }
+        return owners
+    }
+
     /// The onscreen list is scoped to visible Spaces and does not read titles.
     static func visibleWindows() -> [VisibleWindow]? {
         let options: CGWindowListOption = [.optionOnScreenOnly, .excludeDesktopElements]

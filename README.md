@@ -6,15 +6,17 @@ Tuck is a menu-bar window manager for macOS. Press a shortcut, pick a layout fro
 
 ## Install
 
-Tuck requires macOS 14 or later.
+Tuck requires macOS 14 or later. The signed and notarized **1.0.0 build 23** is a private draft. **Build 24** is a development candidate, not a published update. The snap demo and screenshots show the layouts shared by both builds.
 
-1. Download `Tuck.zip` from the [latest release](https://github.com/il-figlio/tuck/releases/latest) and unzip it.
+1. If you have draft access, download `Tuck.zip` and `SHA256SUMS` from [Releases](https://github.com/il-figlio/tuck/releases). Compare `shasum -a 256 Tuck.zip` with the `Tuck.zip` line in `SHA256SUMS`, then unzip it.
 2. Move Tuck to Applications in Finder, then open it.
 3. Turn on Accessibility for Tuck in System Settings under Privacy & Security. Newer macOS versions show the switch under Device Control and Data Access. Tuck opens these setup steps itself when it starts without Accessibility, and shows where the running copy lives so you can turn on the right one.
 
+In build 24, setup checks for access every second while waiting. If you enabled the switch and setup is still open, click **Check Again**. If macOS still denies access, choose **Restart Tuck**. Tuck never resets your permissions.
+
 Quit Magnet before opening Tuck. Tuck uses the same shortcut family (⌃⌥ plus an arrow or a letter), and macOS gives a shortcut to whichever app registered it first.
 
-Launch at login is in Settings. **Check for Updates** in the menu looks for newer stable releases on GitHub. It skips drafts and prereleases.
+Launch at login is in Settings. **Check for Updates** looks for newer stable versions on GitHub and skips drafts and prereleases. It cannot read a private release feed. Build 24 explains failed checks and offers **Try Again** or **View Downloads**.
 
 ## Snap with the keyboard
 
@@ -44,6 +46,8 @@ Press a half-screen shortcut twice on the same window to use its second preset. 
 | ⌃⌥ ↑ | Top half | Center third, full height |
 | ⌃⌥ → | Right half | Right third |
 | ⌃⌥ ↓ | Bottom half | Fill available screen area |
+
+In build 24, optional Shift–Option–Arrow shortcuts also pair presses only on the same window. Restore keeps the original frame when it fits. If you disconnect a display, Tuck fits the window into the nearest available work area. Closing a window clears its saved position on the next cleanup pass. Minimizing it or switching Spaces keeps that position.
 
 ## Snap by dragging
 
@@ -75,7 +79,7 @@ tuckctl ignore com.apple.finder
 tuckctl reset
 ```
 
-`margin` is 0–48, `edge` is 2–32, and `corner` is 48–280. The switches are `drag`, `restore`, `highlight`, `tight`, and `folds`, each `on` or `off`; `folds` turns on Shift–Option–Arrow layout cycling. A shortcut needs Control, Option, or Command, written as `ctrl+opt+left` or `⌃⌥←`.
+`margin` is 0–48, `edge` is 2–32, and `corner` is 48–280. The switches are `drag`, `restore`, `highlight`, `tight`, `folds`, and `codexsnap`, each `on` or `off`; `folds` turns on Shift–Option–Arrow layout cycling. A shortcut needs Control, Option, or Command, written as `ctrl+opt+left` or `⌃⌥←`.
 
 **Reduce snap animation in Codex** is off by default. Turn it on in Settings or with `tuckctl set codexsnap on`. For a snap that both moves and resizes a Codex window, Tuck briefly switches off that app's enhanced accessibility behavior and checks that it is restored before returning. VoiceOver, Switch Control, and explicit Electron accessibility requests bypass this option. Other apps keep their normal behavior.
 
@@ -124,7 +128,7 @@ The icon is a cream Mac window snapped to the left half, on a dark green tile, f
 
 ```sh
 # Development artifacts only; no installation, upload or notarization.
-TUCK_BUILD_PATH=/tmp/tuck-build bash scripts/release.sh --development --smoke build/candidate
+TUCK_BUILD_NUMBER=24 TUCK_BUILD_PATH=/tmp/tuck-build bash scripts/release.sh --development --smoke build/candidate
 (cd build/candidate && shasum -a 256 -c SHA256SUMS)
 # Bounded read-only sampling of an existing process, not an automatic launch.
 bash scripts/soak-sample.sh --pid PID --samples 120 --interval 5 --format json --output build/soak.json

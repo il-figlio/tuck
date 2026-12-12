@@ -2,6 +2,19 @@ import XCTest
 @testable import TuckCore
 
 final class KeyboardLifecycleTests: XCTestCase {
+    func testShiftOptionFoldsKeepTheirPresetsAndPairOnlyWithinOneWindow() throws {
+        var repeatPress = ShortcutRepeat()
+        for (id, first, second) in [(UInt32(201), "left", "leftThird"), (202, "right", "rightThird"),
+                                    (203, "middleThird", "bottom"), (204, "maximize", "top")] {
+            let pair = try XCTUnwrap(Catalog.fold(hotkeyID: id))
+            XCTAssertEqual(pair.first.id, first)
+            XCTAssertEqual(pair.second.id, second)
+            XCTAssertFalse(repeatPress.receive(command: id, window: 1, at: 1))
+            XCTAssertFalse(repeatPress.receive(command: id, window: 2, at: 1.1))
+            XCTAssertTrue(repeatPress.receive(command: id, window: 2, at: 1.2))
+        }
+    }
+
     func testRepeatPresetsPairDistinctPressesOnTheSameWindow() throws {
         let presets = ["left": "leftThird", "right": "rightThird", "top": "centerThird", "bottom": "maximize"]
         for (base, alternate) in presets {

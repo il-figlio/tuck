@@ -65,7 +65,7 @@ public enum Adjust {
     tuckctl set margin <0-48>
     tuckctl set edge <2-32>
     tuckctl set corner <48-280>
-    tuckctl set drag|restore|highlight|tight|folds on|off
+    tuckctl set \(switchNames.joined(separator: "|")) on|off
     tuckctl bind <command> <shortcut>
     tuckctl unbind <command>
     tuckctl reset

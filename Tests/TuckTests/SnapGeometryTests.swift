@@ -79,6 +79,18 @@ final class SnapGeometryTests: XCTestCase {
         XCTAssertEqual(frame.midX, 720, accuracy: 0.01)
     }
 
+    func testRestoreAfterUnplugUsesNearestWorkAreaAndPreservesSizeWhenPossible() {
+        let work = CGRect(x: -1200, y: 45, width: 1200, height: 700)
+        let displays = [Display(frame: screen, visibleFrame: screen),
+                        Display(frame: CGRect(x: -1200, y: 0, width: 1200, height: 800), visibleFrame: work)]
+        let original = CGRect(x: -2300, y: 100, width: 600, height: 410)
+        XCTAssertEqual(SnapGeometry.restored(original, displays: displays), CGRect(x: -1200, y: 100, width: 600, height: 410))
+        XCTAssertEqual(SnapGeometry.restored(CGRect(x: -2300, y: -80, width: 1600, height: 950), displays: displays), work)
+        let visible = CGRect(x: -804, y: 76, width: 770, height: 658)
+        XCTAssertEqual(SnapGeometry.restored(visible, displays: displays), visible)
+        XCTAssertNil(SnapGeometry.restored(original, displays: []))
+    }
+
     func testNextDisplayClampsOntoTheDestination() {
         let displays = [
             Display(frame: screen, visibleFrame: screen),

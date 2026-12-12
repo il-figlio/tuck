@@ -79,6 +79,19 @@ public enum Catalog {
         all.first { $0.hotkeyID == hotkeyID }
     }
 
+    public static func fold(hotkeyID: UInt32) -> (first: Command, second: Command)? {
+        let pair: (String, String)
+        switch hotkeyID {
+        case 201: pair = ("left", "leftThird")
+        case 202: pair = ("right", "rightThird")
+        case 203: pair = ("middleThird", "bottom")
+        case 204: pair = ("maximize", "top")
+        default: return nil
+        }
+        guard let first = command(id: pair.0), let second = command(id: pair.1) else { return nil }
+        return (first, second)
+    }
+
     public static func repeatedShortcut(for command: Command) -> Command? {
         let id: String
         switch command.id {

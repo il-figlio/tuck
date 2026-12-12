@@ -17,6 +17,30 @@ public enum ReleaseFeed {
     public static let downloadsPage = URL(string: "https://github.com/il-figlio/tuck/releases")!
     public static let endpoint = URL(string: "https://api.github.com/repos/il-figlio/tuck/releases?per_page=30")!
 
+    private enum Failure: Error { case rateLimited, unavailable }
+
+    public static func validate(_ response: HTTPURLResponse) throws {
+        if response.statusCode == 429 || (response.statusCode == 403 && response.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0") {
+            throw Failure.rateLimited
+        }
+        guard response.statusCode == 200 else { throw Failure.unavailable }
+    }
+
+    public static func failureMessage(_ error: Error) -> String {
+        switch error {
+        case URLError.notConnectedToInternet, URLError.networkConnectionLost:
+            return "Check your internet connection and try again."
+        case URLError.timedOut:
+            return "GitHub took too long to respond. Try again in a moment."
+        case Failure.rateLimited:
+            return "GitHub has temporarily limited update checks. Try again later or view downloads directly."
+        case is DecodingError:
+            return "Tuck couldn’t read the release list. Check the downloads page for the latest version."
+        default:
+            return "Tuck couldn’t reach the public release list on GitHub. Try again later or view downloads directly."
+        }
+    }
+
     public static func newerDownload(in data: Data, installed: String) throws -> Download? {
         guard let current = version(installed) else { return nil }
         let releases = try JSONDecoder().decode([Release].self, from: data)
