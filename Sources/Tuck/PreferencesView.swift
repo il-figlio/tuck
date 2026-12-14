@@ -9,7 +9,7 @@ struct PreferencesView: View {
     @State private var loginMessage: String?
     @State private var loginEnabled: Bool?
     @State private var updatingLogin = false
-    @State private var page = 0
+    @State private var page = SettingsTab.shortcuts
     @State private var requestedAccess = false
     @State private var accessMessage: String?
     @State private var restarting = false
@@ -36,20 +36,30 @@ struct PreferencesView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 12)
             }
-            Picker("Section", selection: $page) {
-                Text("Commands").tag(0)
-                Text("Options").tag(1)
+            // Toolbar-style tabs, like the system's own settings windows and Headroom's.
+            HStack(spacing: 4) {
+                ForEach(Array(SettingsTab.allCases.enumerated()), id: \.element) { index, tab in
+                    SettingsTabButton(tab: tab, selected: page == tab) { page = tab }
+                        .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(12)
+            .padding(.top, 10)
+            .padding(.bottom, 6)
+            Divider()
 
-            if page == 0 {
-                CommandStudio(model: model, recording: $recording)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 12)
-            } else {
-                options
+            switch page {
+            case .shortcuts:
+                VStack(spacing: 12) {
+                    CommandStudio(model: model, recording: $recording)
+                    HStack {
+                        Spacer()
+                        Button("Restore Default Shortcuts") { model.resetShortcuts() }
+                    }
+                }
+                .padding(12)
+            case .snapping: optionsPage { snappingCards }
+            case .general: optionsPage { generalCards }
+            case .health: optionsPage { HealthPanel() }
             }
         }
     }
@@ -134,93 +144,80 @@ struct PreferencesView: View {
         }
     }
 
-    private var options: some View {
+    private func optionsPage<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                card("Keyboard") {
-                    toggle("Use Shift–Option–Arrow to cycle layouts", \.foldWithShiftOptionArrows,
-                           footnote: "These shortcuts replace standard text selection in apps where Tuck shortcuts are active.")
-                }
+            VStack(alignment: .leading, spacing: 22) { content() }
+                .padding(20)
+                .frame(maxWidth: 640, alignment: .leading)
+                .frame(maxWidth: .infinity)
+        }
+    }
 
-                card("Codex") {
-                    toggle("Reduce snap animation in Codex", \.reduceCodexSnapAnimation,
-                           footnote: "Temporarily suspends Codex’s enhanced accessibility mode during a combined move and resize. VoiceOver, Switch Control, and explicit accessibility requests keep their usual behavior.")
-                }
+    @ViewBuilder private var snappingCards: some View {
+        card("Mouse") {
+            toggle("Snap windows by dragging", \.snapByDragging)
+            divider
+            toggle("Restore windows to original size", \.restoreOnDragAway, footnote: "Dragging a snapped window off a target puts its previous size back.")
+        }
 
-                card("Mouse") {
-                    toggle("Snap windows by dragging", \.snapByDragging)
-                    divider
-                    toggle("Restore windows to original size", \.restoreOnDragAway, footnote: "Dragging a snapped window off a target puts its previous size back.")
-                }
+        card("Activation") {
+            toggle("Highlight activation areas when dragging", \.highlightZones)
+            divider
+            stepper("Screen edge thickness", \.edgeWidth, range: 2...32, step: 1, unit: "pt")
+            divider
+            stepper("Corner zone length", \.cornerLength, range: 48...280, step: 4, unit: "pt")
+            divider
+            Text("Edges snap to halves. Corners snap to quarters. The middle of the top edge fills the screen.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
 
-                card("Activation") {
-                    toggle("Highlight activation areas when dragging", \.highlightZones)
-                    divider
-                    stepper("Screen edge thickness", \.edgeWidth, range: 2...32, step: 1, unit: "pt")
-                    divider
-                    stepper("Corner zone length", \.cornerLength, range: 48...280, step: 4, unit: "pt")
-                    divider
-                    Text("Edges snap to halves. Corners snap to quarters. The middle of the top edge fills the screen.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+        card("Spacing") {
+            stepper("Margins around windows", \.margin, range: 0...48, step: 1, unit: "pt")
+            divider
+            toggle("Fit tightly to screen edges", \.fitTightly, footnote: "Margins stay between panes and drop off along the screen edge.")
+        }
+    }
 
-                card("Spacing") {
-                    stepper("Margins around windows", \.margin, range: 0...48, step: 1, unit: "pt")
-                    divider
-                    toggle("Fit tightly to screen edges", \.fitTightly, footnote: "Margins stay between panes and drop off along the screen edge.")
-                }
-
-                card("General") {
-                    toggle("Show Tuck in Dock", \.showsDockIcon)
-                    divider
+    @ViewBuilder private var generalCards: some View {
+        card("General") {
+            toggle("Show Tuck in Dock", \.showsDockIcon)
+            divider
+            row {
+                Text("Launch at login")
+                Spacer()
+                Toggle("", isOn: launchBinding)
+                    .labelsHidden()
+                    .disabled(loginEnabled == nil || updatingLogin)
+            }
+            if let loginMessage {
+                Text(loginMessage)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+            } else if !runningAsApp {
+                Text("Launch at login is available from Tuck.app.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 8)
+            }
+            if !model.settings.ignoredBundleIDs.isEmpty {
+                divider
+                ForEach(model.settings.ignoredBundleIDs, id: \.self) { bundle in
                     row {
-                        Text("Launch at login")
+                        Text(bundle)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                         Spacer()
-                        Toggle("", isOn: launchBinding)
-                            .labelsHidden()
-                            .disabled(loginEnabled == nil || updatingLogin)
+                        Button("Remove") { model.toggleIgnored(bundle) }
                     }
-                    if let loginMessage {
-                        Text(loginMessage)
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 8)
-                    } else if !runningAsApp {
-                        Text("Launch at login is available from Tuck.app.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 12)
-                            .padding(.bottom, 8)
-                    }
-                    if !model.settings.ignoredBundleIDs.isEmpty {
-                        divider
-                        ForEach(model.settings.ignoredBundleIDs, id: \.self) { bundle in
-                            row {
-                                Text(bundle)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-                                Spacer()
-                                Button("Remove") { model.toggleIgnored(bundle) }
-                            }
-                            if bundle != model.settings.ignoredBundleIDs.last { divider }
-                        }
-                    }
-                }
-
-                HealthPanel()
-
-                HStack {
-                    Spacer()
-                    Button("Restore Default Shortcuts") { model.resetShortcuts() }
-                    Spacer()
+                    if bundle != model.settings.ignoredBundleIDs.last { divider }
                 }
             }
-            .padding(20)
-            .frame(maxWidth: 640, alignment: .leading)
         }
         .task {
             guard runningAsApp, !updatingLogin else { return }
@@ -229,6 +226,16 @@ struct PreferencesView: View {
             }.value
             guard !Task.isCancelled, !updatingLogin else { return }
             loginEnabled = enabled
+        }
+
+        card("Keyboard") {
+            toggle("Use Shift–Option–Arrow to cycle layouts", \.foldWithShiftOptionArrows,
+                   footnote: "These shortcuts replace standard text selection in apps where Tuck shortcuts are active.")
+        }
+
+        card("Codex") {
+            toggle("Reduce snap animation in Codex", \.reduceCodexSnapAnimation,
+                   footnote: "Temporarily suspends Codex’s enhanced accessibility mode during a combined move and resize. VoiceOver, Switch Control, and explicit accessibility requests keep their usual behavior.")
         }
     }
 
@@ -463,5 +470,54 @@ final class PreferencesController: NSObject, NSWindowDelegate {
     func windowWillClose(_ notification: Notification) {
         isOpen = false
         DispatchQueue.main.async { [weak self] in self?.onVisibilityChanged?() }
+    }
+}
+
+enum SettingsTab: String, CaseIterable, Identifiable {
+    case shortcuts, snapping, general, health
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .shortcuts: return "Shortcuts"
+        case .snapping: return "Snapping"
+        case .general: return "General"
+        case .health: return "Health"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .shortcuts: return "keyboard"
+        case .snapping: return "rectangle.split.2x2"
+        case .general: return "gearshape"
+        case .health: return "waveform.path.ecg"
+        }
+    }
+}
+
+private struct SettingsTabButton: View {
+    let tab: SettingsTab
+    let selected: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: tab.symbol).font(.system(size: 18)).frame(height: 22)
+                Text(tab.title).font(.system(size: 11))
+            }
+            .frame(width: 72, height: 50)
+            .foregroundStyle(selected ? Color.primary : Color.secondary)
+            .background {
+                if selected {
+                    RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.10))
+                        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor.opacity(0.18), lineWidth: 1))
+                        .allowsHitTesting(false)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(tab.title)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .help(tab.title)
     }
 }

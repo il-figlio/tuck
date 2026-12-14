@@ -10,7 +10,6 @@ final class HealthRuntime {
     private let store: HealthStore
     private let writer = DispatchQueue(label: "tuck.health.writer", qos: .utility)
     private var timer: Timer?
-    private(set) var persistenceFailed = false
 
     init(store: HealthStore = HealthStore()) {
         self.store = store
@@ -47,57 +46,76 @@ final class HealthRuntime {
 
     private func publish() {
         let snapshot = collector.snapshot()
-        writer.async { [weak self] in
-            guard let self else { return }
-            let failed: Bool
-            do { try self.store.write(snapshot); failed = false }
-            catch { failed = true } // No arbitrary error text or paths enter diagnostics.
-            DispatchQueue.main.async { self.persistenceFailed = failed }
+        writer.async { [store] in
+            try? store.write(snapshot) // tuckctl doctor reports a stale snapshot if this fails.
         }
     }
 }
 
 struct HealthPanel: View {
     private let runtime = HealthRuntime.shared
+    @State private var copied = false
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 2)) { context in
             let snapshot = runtime.collector.snapshot()
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Runtime Health").font(.headline)
-                LabeledContent("GUI Accessibility", value: snapshot.trust.rawValue)
-                LabeledContent("Keyboard tap", value: snapshot.tapStatus.rawValue)
-                if let tiling = snapshot.spaceman {
-                    LabeledContent("Spaceman", value: "\(tiling.tiled) tiled · \(tiling.floating) floating · \(tiling.observers) apps watched")
-                }
-                LabeledContent("Build", value: "\(snapshot.version) (\(snapshot.build)) · \(snapshot.commit)")
-                LabeledContent("GUI PID", value: "\(snapshot.pid)")
-                LabeledContent("Matched commands", value: "\(snapshot.counters[.matchedCommands, default: 0])")
-                LabeledContent("AX operations / failures", value: "\(snapshot.counters[.axOperations, default: 0]) / \(snapshot.counters[.axFailures, default: 0])")
-                LabeledContent("Tap recoveries / timeouts", value: "\(snapshot.counters[.tapRecoveries, default: 0]) / \(snapshot.counters[.tapTimeouts, default: 0])")
-                if let command = snapshot.lastMatchedCommand {
-                    LabeledContent("Last command", value: "\(command.commandID) · \(command.timestamp.formatted(date: .omitted, time: .standard))")
-                }
-                if let placement = snapshot.lastPlacement, let command = Catalog.command(hotkeyID: placement.commandID) {
-                    LabeledContent("Last requested layout", value: command.title)
-                }
-                if let ax = snapshot.lastAXOperation {
-                    Text("Last AX: \(ax.operation.rawValue) → \(ax.result.rawValue) (\(ax.durationMilliseconds, specifier: "%.1f") ms)")
-                }
+            VStack(alignment: .leading, spacing: 10) {
+                status("Moving windows", ok: snapshot.trust == .trusted, unknown: snapshot.trust == .unknown,
+                       good: "Allowed",
+                       bad: "Not allowed", fix: "Turn on Tuck in System Settings › Privacy & Security › Accessibility.")
+                status("Keyboard shortcuts", ok: snapshot.tapStatus == .active || snapshot.tapStatus == .carbonFallback,
+                       unknown: snapshot.tapStatus == .unknown,
+                       good: "Listening",
+                       bad: "Not listening", fix: "Quit and reopen Tuck.")
                 if context.date.timeIntervalSince(snapshot.timestamp) > 15 {
-                    Text("Runtime heartbeat is not updating.").foregroundStyle(.orange)
+                    Text("Tuck stopped updating this status. Quit and reopen Tuck.").foregroundStyle(.orange)
                 }
-                if runtime.persistenceFailed {
-                    Text("Could not save diagnostics. tuckctl doctor may show an old snapshot.").foregroundStyle(.orange)
+                Divider()
+                HStack {
+                    Text("Tuck \(snapshot.version) (\(snapshot.build))").foregroundStyle(.secondary)
+                    Spacer()
+                    Button(copied ? "Copied" : "Copy Diagnostics") { copy(snapshot) }
                 }
-                Text("Diagnostics record shortcut outcomes and window operations. They exclude typed text, window titles, and document content.")
+                Text("Paste diagnostics into a bug report. They include shortcut and window-move counts, not typed text, window titles, or document content.")
                     .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .font(.callout)
-            .textSelection(.enabled)
             .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(nsColor: .controlBackgroundColor))
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }
+    }
+
+    private func status(_ title: String, ok: Bool, unknown: Bool, good: String, bad: String, fix: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .firstTextBaseline) {
+                Image(systemName: unknown ? "circle.dashed" : ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .foregroundStyle(unknown ? Color.secondary : ok ? Color.green : Color.orange)
+                    .accessibilityHidden(true)
+                Text(title)
+                Spacer()
+                Text(unknown ? "Checking…" : ok ? good : bad)
+                    .foregroundStyle(.secondary)
+            }
+            if !ok && !unknown {
+                Text(fix)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .padding(.leading, 24)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func copy(_ snapshot: HealthSnapshot) {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(snapshot) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(String(decoding: data, as: UTF8.self), forType: .string)
+        copied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
     }
 }
