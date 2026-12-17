@@ -2,21 +2,21 @@
 
 Tuck is a menu-bar window manager for macOS. Press a shortcut, pick a layout from the menu, or drag a window to a screen edge, and the window snaps to a half, third, quarter, or another display.
 
-![Two windows snapping with ⌃⌥←, ⌃⌥← again, and ⌃⌥T](docs/media/snap.gif)
+![Notes snaps to the left half with ⌃⌥←, TextEdit to the right half with ⌃⌥→, then ⌃⌥⌫ restores both](docs/media/snap-halves.gif)
 
 ## Install
 
-Tuck requires macOS 14 or later. The signed and notarized **1.0.0 build 23** is a private draft. **Build 24** is a development candidate, not a published update. The snap demo and screenshots show the layouts shared by both builds.
+Tuck requires macOS 14 or later. **Tuck 1.0.0** is signed with Developer ID and notarized by Apple.
 
-1. If you have draft access, download `Tuck.zip` and `SHA256SUMS` from [Releases](https://github.com/il-figlio/tuck/releases). Compare `shasum -a 256 Tuck.zip` with the `Tuck.zip` line in `SHA256SUMS`, then unzip it.
+1. Download `Tuck.zip` and `SHA256SUMS` from the [latest release](https://github.com/il-figlio/tuck/releases/latest). Compare `shasum -a 256 Tuck.zip` with the `Tuck.zip` line in `SHA256SUMS`, then unzip it.
 2. Move Tuck to Applications in Finder, then open it.
 3. Turn on Accessibility for Tuck in System Settings under Privacy & Security. Newer macOS versions show the switch under Device Control and Data Access. Tuck opens these setup steps itself when it starts without Accessibility, and shows where the running copy lives so you can turn on the right one.
 
-In build 24, setup checks for access every second while waiting. If you enabled the switch and setup is still open, click **Check Again**. If macOS still denies access, choose **Restart Tuck**. Tuck never resets your permissions.
+While setup waits, it checks for access every second. If you enabled the switch and setup is still open, click **Check Again**. If macOS still denies access, choose **Restart Tuck**. Tuck never resets your permissions.
 
 Quit Magnet before opening Tuck. Tuck uses the same shortcut family (⌃⌥ plus an arrow or a letter), and macOS gives a shortcut to whichever app registered it first.
 
-Launch at login is in Settings. **Check for Updates** looks for newer stable versions on GitHub and skips drafts and prereleases. It cannot read a private release feed. Build 24 explains failed checks and offers **Try Again** or **View Downloads**.
+Launch at login is in Settings. **Check for Updates** looks for newer stable versions on GitHub and skips drafts and prereleases. If a check fails, Tuck explains why and offers **Try Again** or **View Downloads**.
 
 ## Snap with the keyboard
 
@@ -30,6 +30,8 @@ Launch at login is in Settings. **Check for Updates** looks for newer stable ver
 | Top / Middle / Bottom two thirds | ⌃⌥⇧ E R T |
 | Maximize / Center / Restore | ⌃⌥ ↩ / C / ⌫ |
 | Next / previous display | ⌃⌥⌘ → ← |
+
+![Calendar fills the screen with ⌃⌥↩ and returns with ⌃⌥⌫](docs/media/snap-fullscreen.gif)
 
 You can record any shortcut again in Settings.
 
@@ -47,11 +49,15 @@ Press a half-screen shortcut twice on the same window to use its second preset. 
 | ⌃⌥ → | Right half | Right third |
 | ⌃⌥ ↓ | Bottom half | Fill available screen area |
 
-In build 24, optional Shift–Option–Arrow shortcuts also pair presses only on the same window. Restore keeps the original frame when it fits. If you disconnect a display, Tuck fits the window into the nearest available work area. Closing a window clears its saved position on the next cleanup pass. Minimizing it or switching Spaces keeps that position.
+![TextEdit and Finder take the left and right thirds, then Safari takes the top half and, with a second ⌃⌥↑, the center third](docs/media/snap-thirds.gif)
+
+Optional Shift–Option–Arrow shortcuts also pair presses only on the same window. Restore keeps the original frame when it fits. If you disconnect a display, Tuck fits the window into the nearest available work area. Closing a window clears its saved position on the next cleanup pass. Minimizing it or switching Spaces keeps that position.
 
 ## Snap by dragging
 
 Drag a window to a screen edge for a half, to a corner for a quarter, or to the middle third of the top edge to fill the screen. Edge thickness, corner length, margins between windows, and tight-to-edge spacing are in Settings.
+
+![TextEdit dragged to the left edge fills the left half, dragged to a corner fills a quarter, and dragged away returns to its size](docs/media/drag-snap.gif)
 
 ## Menu bar
 
@@ -62,6 +68,8 @@ The Tuck menu puts Snap Left, Snap Right, Fill Screen, and Restore Window one cl
 **Spaceman Mode** is an experimental menu option that tiles eligible windows in the visible Spaces on each display. The layout makes room when windows appear and grows back when they close or minimize. A minimized or hidden window keeps its place and returns to it when there is room. Spaceman adjusts splits when an app needs a larger window, and retries windows that didn't fit once space opens up. Drag or snap a tiled window yourself to float it for the rest of the session. Turning the mode off leaves windows where they are.
 
 <br clear="right">
+
+![Finder snaps right from the Tuck menu, then to the top left from More Layouts, then Restore Window brings it back](docs/media/menu-snap.gif)
 
 ![Tuck Settings showing the Left layout and its shortcut](docs/media/settings.png)
 

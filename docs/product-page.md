@@ -40,15 +40,19 @@ Tuck moves windows through macOS Accessibility. It never records ordinary typed 
 
 ## Icon
 
-A cream Mac window snapped to the left half, on a dark green tile (#2E4A35 and #F4EADA), from the shared duotone app icon set. `Support/TuckIcon.png` is the 512 px render; `scripts/generate-icon.swift` draws any size.
+An ink Mac window with a sidebar docked on its left, on a paper tile (#1D1B19 on #F6F3EE to #E6E0D6), from the shared monochrome app icon set. `Support/TuckIcon.png` is the 512 px render; `scripts/generate-icon.swift` draws any size.
 
 ## Media
 
-All files are in `docs/media/` and show only demo windows and made-up text.
+All files are in `docs/media/`. They were recorded with Tuck 1.0.0 on a clean Mac with no accounts signed in, using Finder, TextEdit, Notes, Safari and Calendar with made-up content. The GIFs are 960 wide at 15 fps, loop, and caption each shortcut.
 
-- Hero: `snap.mp4` (59 KB, 1600 wide) or `snap.gif` (290 KB, 960 wide), 9 s: Trip Notes snaps to the left half with ⌃⌥←, then the left third with a second ⌃⌥←, then Reading List takes the right two thirds with ⌃⌥T.
-- `arranged.png`: the two windows after the snaps.
+- Hero: `snap-halves.gif` (0.4 MB): Notes takes the left half with ⌃⌥←, TextEdit the right half with ⌃⌥→, then ⌃⌥⌫ restores both.
+- `snap-thirds.gif` (1.1 MB): TextEdit left third (⌃⌥D), Finder right third (⌃⌥G), Safari top half (⌃⌥↑), then the center third with a second ⌃⌥↑.
+- `snap-fullscreen.gif` (0.4 MB): Calendar maximizes with ⌃⌥↩ and restores with ⌃⌥⌫.
+- `menu-snap.gif` (0.7 MB): Finder snapped from the Tuck menu: Snap Right, More Layouts → Top Left, Restore Window.
+- `drag-snap.gif` (1.5 MB): TextEdit dragged to the left edge, then a corner, then away, with the drop preview.
+- `arranged.png` (1600×1000): Calendar on the left half, Safari top right, Notes bottom right.
 - `menu.png`: the Tuck menu. `settings.png`: Settings on the Left layout.
 - `layouts-light.png`, `layouts-dark.png`: every layout with its default shortcut.
 
-The video and `arranged.png` are cropped 400 px on the right of a 3440-wide display to remove a system notification, so the right window's edge is cut off. A re-take on a 16:10 display (see `capture-plan.md`) would show the full screen.
+Next and previous display is not recorded, because the recording Mac had one screen.

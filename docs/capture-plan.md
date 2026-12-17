@@ -13,8 +13,8 @@ The layout gallery is rendered from the app's own SwiftUI views and needs no per
 
 | File | What it shows | How |
 |---|---|---|
-| `snap.mp4`, `snap.gif` | TextEdit snaps to the left half with ⌃⌥←, then the left third with a second ⌃⌥←, then Finder to the right two thirds with ⌃⌥T. About 6 s. | `screencapture -v -V 8 -R <frame> snap.mov`, then `ffmpeg` to H.264 MP4 and a 720-wide GIF. |
-| `drag.mp4` | Dragging TextEdit to the left edge, the highlight appearing, the window snapping on release. About 4 s. | Same as above. |
+| `snap-halves.gif`, `snap-thirds.gif`, `snap-fullscreen.gif`, `menu-snap.gif` | Shortcut and menu snaps with native apps, as listed in `product-page.md`. | `screencapture -v` on a clean Mac, then `ffmpeg` to a 960-wide, 15 fps looping GIF with the shortcut captioned. |
+| `drag-snap.gif` | Dragging TextEdit to the left edge, then a corner, then away, with the drop preview. | Same as above. |
 | `menu.png` | The Tuck menu open from the menu bar. | `screencapture -i -o` on the menu, at 2×. |
 | `settings.png` | Settings on the layouts page. | `screencapture -l <window id> -o`. |
 
