@@ -16,6 +16,6 @@ The layout gallery is rendered from the app's own SwiftUI views and needs no per
 | `snap-halves.gif`, `snap-thirds.gif`, `snap-fullscreen.gif`, `menu-snap.gif` | Shortcut and menu snaps with native apps, as listed in `product-page.md`. | `screencapture -v` on a clean Mac, then `ffmpeg` to a 960-wide, 15 fps looping GIF with the shortcut captioned. |
 | `drag-snap.gif` | Dragging TextEdit to the left edge, then a corner, then away, with the drop preview. | Same as above. |
 | `menu.png` | The Tuck menu open from the menu bar. | `screencapture -i -o` on the menu, at 2×. |
-| `settings.png` | Settings on the layouts page. | `screencapture -l <window id> -o`. |
+| `settings-record-shortcut.gif` | The Settings tabs and recording a shortcut. | Same as the snap clips. |
 
 Keep every file under 5 MB and in `docs/media/`.

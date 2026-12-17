@@ -46,13 +46,19 @@ An ink Mac window with a sidebar docked on its left, on a paper tile (#1D1B19 on
 
 All files are in `docs/media/`. They were recorded with Tuck 1.0.0 on a clean Mac with no accounts signed in, using Finder, TextEdit, Notes, Safari and Calendar with made-up content. The GIFs are 960 wide at 15 fps, loop, and caption each shortcut.
 
-- Hero: `snap-halves.gif` (0.4 MB): Notes takes the left half with ⌃⌥←, TextEdit the right half with ⌃⌥→, then ⌃⌥⌫ restores both.
+- Hero: `speed-layout.gif` (2.5 MB): Safari, Maps, Terminal and Freeform snap into quarters (⌃⌥U I J K), then thirds (⌃⌥D F G), Freeform maximizes, then ⌃⌥⌫ restores all four.
+- `snap-halves.gif` (0.4 MB): Notes takes the left half with ⌃⌥←, TextEdit the right half with ⌃⌥→, then ⌃⌥⌫ restores both.
+- `quarters-two-thirds.gif` (0.7 MB): TextEdit through the quarters (⌃⌥U I K J) and two thirds (⌃⌥E R T).
+- `vertical-thirds-center-fill.gif` (0.6 MB): Finder centers (⌃⌥C), takes the vertical thirds (⌃⌥⇧↑ F ↓), then the bottom half and the available area with ⌃⌥↓ twice.
+- `tuckctl-terminal.gif` (0.8 MB): Terminal sets a 16 pt margin with tuckctl, snaps show the gaps, then `tuckctl doctor`.
+- `spaceman-mode.gif` (1.7 MB): Spaceman Mode tiles three windows, makes room for a new one and grows back when it closes.
+- `settings-record-shortcut.gif` (0.6 MB): the Settings tabs, then recording a shortcut for Center Third and putting the default back.
 - `snap-thirds.gif` (1.1 MB): TextEdit left third (⌃⌥D), Finder right third (⌃⌥G), Safari top half (⌃⌥↑), then the center third with a second ⌃⌥↑.
 - `snap-fullscreen.gif` (0.4 MB): Calendar maximizes with ⌃⌥↩ and restores with ⌃⌥⌫.
 - `menu-snap.gif` (0.7 MB): Finder snapped from the Tuck menu: Snap Right, More Layouts → Top Left, Restore Window.
 - `drag-snap.gif` (1.5 MB): TextEdit dragged to the left edge, then a corner, then away, with the drop preview.
 - `arranged.png` (1600×1000): Calendar on the left half, Safari top right, Notes bottom right.
-- `menu.png`: the Tuck menu. `settings.png`: Settings on the Left layout.
+- `menu.png`: the Tuck menu.
 - `layouts-light.png`, `layouts-dark.png`: every layout with its default shortcut.
 
 Next and previous display is not recorded, because the recording Mac had one screen.

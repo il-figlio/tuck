@@ -2,7 +2,7 @@
 
 Tuck is a menu-bar window manager for macOS. Press a shortcut, pick a layout from the menu, or drag a window to a screen edge, and the window snaps to a half, third, quarter, or another display.
 
-![Notes snaps to the left half with ⌃⌥←, TextEdit to the right half with ⌃⌥→, then ⌃⌥⌫ restores both](docs/media/snap-halves.gif)
+![Safari, Maps, Terminal and Freeform snap into quarters, then thirds, then Freeform fills the screen and ⌃⌥⌫ restores all four](docs/media/speed-layout.gif)
 
 ## Install
 
@@ -30,6 +30,12 @@ Launch at login is in Settings. **Check for Updates** looks for newer stable ver
 | Top / Middle / Bottom two thirds | ⌃⌥⇧ E R T |
 | Maximize / Center / Restore | ⌃⌥ ↩ / C / ⌫ |
 | Next / previous display | ⌃⌥⌘ → ← |
+
+![Notes snaps to the left half with ⌃⌥←, TextEdit to the right half with ⌃⌥→, then ⌃⌥⌫ restores both](docs/media/snap-halves.gif)
+
+![TextEdit moves through the four quarters with ⌃⌥U I K J, then the two-thirds layouts with ⌃⌥E R T](docs/media/quarters-two-thirds.gif)
+
+![Finder centers with ⌃⌥C, takes the top, middle and bottom thirds with ⌃⌥⇧↑ F ↓, then the bottom half and, with a second ⌃⌥↓, the available area](docs/media/vertical-thirds-center-fill.gif)
 
 ![Calendar fills the screen with ⌃⌥↩ and returns with ⌃⌥⌫](docs/media/snap-fullscreen.gif)
 
@@ -71,7 +77,9 @@ The Tuck menu puts Snap Left, Snap Right, Fill Screen, and Restore Window one cl
 
 ![Finder snaps right from the Tuck menu, then to the top left from More Layouts, then Restore Window brings it back](docs/media/menu-snap.gif)
 
-![Tuck Settings showing the Left layout and its shortcut](docs/media/settings.png)
+![Spaceman Mode tiles Finder, Safari and Freeform, makes room for a new window and grows back when it closes](docs/media/spaceman-mode.gif)
+
+![Tuck Settings: the Shortcuts, Snapping, General and Health tabs, then recording a shortcut for Center Third](docs/media/settings-record-shortcut.gif)
 
 ## Adjust from the terminal
 
@@ -86,6 +94,8 @@ tuckctl bind "left third" ctrl+opt+d
 tuckctl ignore com.apple.finder
 tuckctl reset
 ```
+
+![tuckctl sets a 16 pt margin, two snaps leave the gaps, tuckctl doctor reports a healthy app, then the margin goes back to 0](docs/media/tuckctl-terminal.gif)
 
 `margin` is 0–48, `edge` is 2–32, and `corner` is 48–280. The switches are `drag`, `restore`, `highlight`, `tight`, `folds`, and `codexsnap`, each `on` or `off`; `folds` turns on Shift–Option–Arrow layout cycling. A shortcut needs Control, Option, or Command, written as `ctrl+opt+left` or `⌃⌥←`.
 
