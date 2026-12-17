@@ -14,8 +14,8 @@ func color(_ rgb: UInt32) -> NSColor {
             blue: CGFloat(rgb & 255) / 255, alpha: 1)
 }
 
-// The shared duotone mark: a Mac window, cream on the tile, snapped to the left half.
-// Drawn in a 128-unit square with y pointing down, matching the approved 128 px tile.
+// The menu bar mark: a Mac window snapped to the left half.
+// Drawn in a 128-unit square with y pointing down.
 func drawMark(_ context: CGContext, color fill: CGColor) {
     context.saveGState()
     context.translateBy(x: 0, y: 128)
@@ -43,14 +43,43 @@ func render(_ pixels: Int) throws -> Data {
     defer { NSGraphicsContext.restoreGraphicsState() }
     let cg = context.cgContext
     cg.scaleBy(x: CGFloat(pixels) / 1024, y: CGFloat(pixels) / 1024)
-    let tile = CGPath(roundedRect: CGRect(x: 64, y: 64, width: 896, height: 896),
-                      cornerWidth: 196, cornerHeight: 196, transform: nil)
-    cg.setFillColor(color(0x2E4A35).cgColor)
+    // The shared monochrome set: ink on a paper tile. Drawn in the design source's
+    // 100-unit square with y pointing down, placed on the 896 px macOS icon tile.
+    cg.translateBy(x: 64, y: 960)
+    cg.scaleBy(x: 8.96, y: -8.96)
+    let tile = CGPath(roundedRect: CGRect(x: 0, y: 0, width: 100, height: 100),
+                      cornerWidth: 22, cornerHeight: 22, transform: nil)
+    cg.saveGState()
+    cg.translateBy(x: 0, y: 1.5)
+    cg.setFillColor(NSColor(white: 0, alpha: 0.18).cgColor)
     cg.addPath(tile)
     cg.fillPath()
-    cg.translateBy(x: 64, y: 64)
-    cg.scaleBy(x: 7, y: 7)
-    drawMark(cg, color: color(0xF4EADA).cgColor)
+    cg.restoreGState()
+    cg.saveGState()
+    cg.addPath(tile)
+    cg.clip()
+    let paper = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB),
+                           colors: [color(0xF6F3EE).cgColor, color(0xE6E0D6).cgColor] as CFArray,
+                           locations: [0, 1])!
+    cg.drawLinearGradient(paper, start: .zero, end: CGPoint(x: 0, y: 100), options: [])
+    cg.restoreGState()
+    cg.setStrokeColor(color(0x9C9488).cgColor)
+    cg.setLineWidth(2.2)
+    cg.addPath(tile)
+    cg.strokePath()
+    // The Tuck sidebar: a window outline with a filled panel docked on its left.
+    let ink = color(0x1D1B19).cgColor
+    cg.setStrokeColor(ink)
+    cg.setLineWidth(7)
+    cg.addPath(CGPath(roundedRect: CGRect(x: 18, y: 24, width: 64, height: 52),
+                      cornerWidth: 8, cornerHeight: 8, transform: nil))
+    cg.strokePath()
+    cg.setFillColor(ink)
+    cg.addPath(CGPath(roundedRect: CGRect(x: 25, y: 38, width: 20, height: 31),
+                      cornerWidth: 3, cornerHeight: 3, transform: nil))
+    cg.addEllipse(in: CGRect(x: 25.5, y: 28.5, width: 5, height: 5))
+    cg.addEllipse(in: CGRect(x: 32.5, y: 28.5, width: 5, height: 5))
+    cg.fillPath()
     return bitmap.representation(using: .png, properties: [:])!
 }
 
