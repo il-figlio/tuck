@@ -142,4 +142,19 @@ final class FrameWriteTests: XCTestCase {
         XCTAssertEqual(aReads, 2)
         XCTAssertTrue(allowedWrites.isEmpty)
     }
+
+    func testTerminalCellSizedFrameCountsAsPlacedOnlyOnceItHoldsAfterTheRewrite() {
+        // Cocoa coordinates. Terminal keeps the top-left corner and rounds 616×743 down to whole cells.
+        let wanted = CGRect(x: 16, y: 100, width: 616, height: 743)
+        let cells = CGRect(x: 16, y: 106, width: 619, height: 737)
+        XCTAssertFalse(FrameWrite.matches(cells, wanted))
+        XCTAssertFalse(FrameWrite.settledInSteps(cells, beforeRetry: nil, wanted: wanted))
+        XCTAssertTrue(FrameWrite.settledInSteps(cells, beforeRetry: cells, wanted: wanted))
+        // Still moving between reads, a moved corner, or a size far off is never accepted.
+        XCTAssertFalse(FrameWrite.settledInSteps(cells, beforeRetry: cells.offsetBy(dx: 30, dy: 0), wanted: wanted))
+        let lowCorner = CGRect(x: 16, y: 90, width: 616, height: 743)
+        XCTAssertFalse(FrameWrite.settledInSteps(lowCorner, beforeRetry: lowCorner, wanted: wanted))
+        let floating = CGRect(x: 16, y: 443, width: 560, height: 400)
+        XCTAssertFalse(FrameWrite.settledInSteps(floating, beforeRetry: floating, wanted: wanted))
+    }
 }

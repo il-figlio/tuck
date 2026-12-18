@@ -341,14 +341,18 @@ enum WindowAX {
                               _ work: SnapRetryController.Ticket, _ observation: Observation,
                               onVerified: (() -> Void)?) {
         var observed: CGRect?
+        var beforeRetry: CGRect?
         retries.watch(work, schedule: { delay, action in
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
         }, matches: {
             guard !observation.scopeBlocked else { return nil }
             guard isTrusted(prompt: false) else { observation.failure = .untrusted; return nil }
             observed = frame(of: element, observation)
-            return observed.map { matches($0, wanted) }
+            return observed.map {
+                FrameWrite.matches($0, wanted) || FrameWrite.settledInSteps($0, beforeRetry: beforeRetry, wanted: wanted)
+            }
         }, retryThen: { done in
+            beforeRetry = observed
             // A dropped move leaves the window where it was, so the retry waits for it too.
             var finished = false
             apply(element, wanted, from: observed, observation, settle: { size in
@@ -447,13 +451,6 @@ enum WindowAX {
         default: break
         }
 
-    }
-
-    private static func matches(_ got: CGRect, _ wanted: CGRect) -> Bool {
-        abs(got.minX - wanted.minX) < 4
-            && abs(got.minY - wanted.minY) < 4
-            && abs(got.width - wanted.width) < 4
-            && abs(got.height - wanted.height) < 4
     }
 
     static func displays() -> [Display] {

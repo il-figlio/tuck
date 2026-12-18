@@ -9,6 +9,28 @@ public enum FrameWrite {
     public static let movePollInterval: TimeInterval = 0.02
     public static let moveSettleLimit: TimeInterval = 1.0
 
+    /// The largest resize step a stepped window may land off its target by: one
+    /// character cell of a large terminal font.
+    public static let maxSizeStep: CGFloat = 40
+
+    /// The window reads back at the wanted frame, within 4 pt on each edge.
+    public static func matches(_ got: CGRect, _ wanted: CGRect) -> Bool {
+        abs(got.minX - wanted.minX) < 4 && abs(got.minY - wanted.minY) < 4
+            && abs(got.width - wanted.width) < 4 && abs(got.height - wanted.height) < 4
+    }
+
+    /// Apps that size in steps, such as Terminal in character cells, keep the
+    /// top-left corner and land within one step of the wanted size. Accept that
+    /// frame only when it read back unchanged after Tuck wrote the target again
+    /// (`beforeRetry`), so a window that is still moving never counts as placed.
+    public static func settledInSteps(_ got: CGRect, beforeRetry: CGRect?, wanted: CGRect) -> Bool {
+        guard let before = beforeRetry,
+              abs(got.minX - before.minX) < 1, abs(got.maxY - before.maxY) < 1,
+              abs(got.width - before.width) < 1, abs(got.height - before.height) < 1 else { return false }
+        return abs(got.minX - wanted.minX) < 4 && abs(got.maxY - wanted.maxY) < 4
+            && abs(got.width - wanted.width) < maxSizeStep && abs(got.height - wanted.height) < maxSizeStep
+    }
+
     /// Polls until the window's top-left corner reads back at `wanted` or `limit`
     /// passes, then calls `then(true)`. A failed read keeps waiting. Calls `then(false)`
     /// instead once `isCurrent` turns false. A window that cannot reach the
