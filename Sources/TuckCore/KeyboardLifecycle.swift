@@ -27,9 +27,25 @@ public struct KeyboardLifecycle {
     }
 }
 
-/// Keep distinct physical presses and discard held-key autorepeat.
-public enum KeyboardInputPolicy {
-    public static func accepts(isRepeat: Bool) -> Bool { !isRepeat }
+/// Routes key-down events. Each physical press of a shortcut is delivered once. Its
+/// autorepeat is consumed, because the front app would read ⌃⌥C as Control-C.
+public struct ShortcutRouter {
+    public enum Action: Equatable { case pass, consume, deliver(UInt32) }
+
+    private var heldKey: UInt32?
+    public init() {}
+
+    /// `command` is the shortcut this event matches, if any.
+    public mutating func receive(keyCode: UInt32, isRepeat: Bool, command: UInt32?) -> Action {
+        if isRepeat {
+            // Lifting Option before C turns the remaining repeats into Control-C.
+            return command != nil || keyCode == heldKey ? .consume : .pass
+        }
+        heldKey = command == nil ? nil : keyCode
+        return command.map(Action.deliver) ?? .pass
+    }
+
+    public mutating func reset() { heldKey = nil }
 }
 
 public struct ShortcutRepeat {

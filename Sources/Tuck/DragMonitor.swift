@@ -2,30 +2,45 @@ import AppKit
 import TuckCore
 
 final class FrameMemory {
-    private var original: [UInt32: (pid: pid_t, frame: CGRect)] = [:]
+    private var history = FrameHistory()
     private var nextCleanup: TimeInterval = 0
 
     func frame(id: UInt32, pid: pid_t) -> CGRect? {
-        guard let entry = original[id], entry.pid == pid else { return nil }
-        return entry.frame
+        history.original(id: id, pid: pid)
     }
 
     func rememberFirst(id: UInt32, pid: pid_t, frame: CGRect) {
-        if original[id]?.pid != pid { original[id] = (pid, frame) }
+        history.begin(id: id, pid: pid, frame: frame)
     }
+
+    func settle(id: UInt32, pid: pid_t, frame: CGRect, target: CGRect) {
+        history.settle(id: id, pid: pid, frame: frame, target: target)
+    }
+
+    func isUnchanged(id: UInt32, pid: pid_t, frame: CGRect) -> Bool? {
+        history.isUnchanged(id: id, pid: pid, frame: frame)
+    }
+
+    func isPlaced(id: UInt32, pid: pid_t, frame: CGRect, target: CGRect) -> Bool {
+        history.isPlaced(id: id, pid: pid, frame: frame, target: target)
+    }
+
+    func forget(id: UInt32) { history.remove(id: id) }
 
     func pruneClosedWindows() {
         let now = ProcessInfo.processInfo.systemUptime
-        guard !original.isEmpty, now >= nextCleanup else { return }
+        guard !history.isEmpty, now >= nextCleanup else { return }
         nextCleanup = now + 30
         guard let owners = WindowAX.windowOwners() else { return }
-        original = original.filter { owners[$0.key] == $0.value.pid }
+        history.prune(owners: owners)
     }
 
-    func restore(_ window: AXUIElement, from current: CGRect?, to frame: CGRect, id: UInt32) {
+    func restore(_ window: AXUIElement, from current: CGRect?, to frame: CGRect, id: UInt32, pid: pid_t) {
         guard let target = SnapGeometry.restored(frame, displays: WindowAX.displays()) else { return }
-        WindowAX.setFrame(window, target, from: current, windowID: id) { [weak self] in
-            self?.original.removeValue(forKey: id)
+        // A second grab before this settles must not read as a change by the user.
+        rememberFirst(id: id, pid: pid, frame: frame)
+        WindowAX.setFrame(window, target, from: current, windowID: id) { [weak self] frame, placed in
+            if placed { self?.forget(id: id) } else { self?.settle(id: id, pid: pid, frame: frame, target: target) }
         }
     }
 }
@@ -159,7 +174,9 @@ final class DragMonitor {
         let grab: WindowAX.GrabbedWindow
         let mouseDown: CGPoint
         var armed: Bool
+        /// Set only while the window is still where Tuck left it.
         let originalSize: CGSize?
+        let changedByUser: Bool
     }
 
     private func handle(type: CGEventType, at mouse: CGPoint) {
@@ -183,11 +200,13 @@ final class DragMonitor {
             if bundle == Bundle.main.bundleIdentifier { return }
             if settings.ignoredBundleIDs.contains(bundle) { return }
         }
+        let unchanged = memory.isUnchanged(id: grab.windowID, pid: grab.pid, frame: grab.frame)
         session = Session(
             grab: grab,
             mouseDown: mouse,
             armed: false,
-            originalSize: memory.frame(id: grab.windowID, pid: grab.pid)?.size
+            originalSize: unchanged == true ? memory.frame(id: grab.windowID, pid: grab.pid)?.size : nil,
+            changedByUser: unchanged == false
         )
     }
 
@@ -233,22 +252,26 @@ final class DragMonitor {
         guard let session, session.armed else { return }
         let target = targetFrame(at: mouse)
         let restore = model.settings.restoreOnDragAway
-        guard target != nil || (restore && session.originalSize != nil) || onManualMove != nil,
+        let forget = restore && session.changedByUser
+        guard target != nil || (restore && session.originalSize != nil) || forget || onManualMove != nil,
               let releasedFrame = WindowAX.serverFrame(of: session.grab),
               DragRelease.didMoveWindow(from: session.grab.frame, to: releasedFrame) else { return }
         onManualMove?(session.grab.windowID, session.grab.pid)
+        if forget { memory.forget(id: session.grab.windowID) }
         DragRelease.perform(
             target: target, originalSize: session.originalSize,
             restore: restore,
             resolve: { WindowAX.element(pid: session.grab.pid, windowID: session.grab.windowID) },
             snap: { window, target in
                 memory.rememberFirst(id: session.grab.windowID, pid: session.grab.pid, frame: session.grab.frame)
-                WindowAX.setFrame(window, target, from: releasedFrame, windowID: session.grab.windowID)
+                WindowAX.setFrame(window, target, from: releasedFrame, windowID: session.grab.windowID) { [memory] frame, _ in
+                    memory.settle(id: session.grab.windowID, pid: session.grab.pid, frame: frame, target: target)
+                }
                 TuckLog.write("drag snap")
             }, unsnap: { window, originalSize in
                 let current = WindowAX.frame(of: window) ?? releasedFrame
                 memory.restore(window, from: current, to: SnapGeometry.unsnapped(current: current, originalSize: originalSize),
-                               id: session.grab.windowID)
+                               id: session.grab.windowID, pid: session.grab.pid)
             }
         )
     }

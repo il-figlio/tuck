@@ -14,7 +14,7 @@ Tuck requires macOS 14 or later. **Tuck 1.0.0** is signed with Developer ID and 
 
 While setup waits, it checks for access every second. If you enabled the switch and setup is still open, click **Check Again**. If macOS still denies access, choose **Restart Tuck**. Tuck never resets your permissions.
 
-Quit Magnet before opening Tuck. Tuck uses the same shortcut family (⌃⌥ plus an arrow or a letter), and macOS gives a shortcut to whichever app registered it first.
+Quit Magnet before opening Tuck. Tuck uses the same shortcut family (⌃⌥ plus an arrow or a letter) and normally receives those keys before other apps do, so Magnet’s shortcuts may stop working. Both apps would also act on a window dragged to an edge.
 
 Launch at login is in Settings. **Check for Updates** looks for newer stable versions on GitHub and skips drafts and prereleases. If a check fails, Tuck explains why and offers **Try Again** or **View Downloads**.
 
@@ -61,7 +61,7 @@ Optional Shift–Option–Arrow shortcuts also pair presses only on the same win
 
 ## Snap by dragging
 
-Drag a window to a screen edge for a half, to a corner for a quarter, or to the middle third of the top edge to fill the screen. Edge thickness, corner length, margins between windows, and tight-to-edge spacing are in Settings.
+Drag a window to a screen edge for a half, to a corner for a quarter, or to the middle third of the top edge to fill the screen. Dragging a snapped window away from an edge gives it back its earlier size, unless you resized it after the snap. Edge thickness, corner length, margins between windows, and tight-to-edge spacing are in Settings.
 
 ![TextEdit dragged to the left edge fills the left half, dragged to a corner fills a quarter, and dragged away returns to its size](docs/media/drag-snap.gif)
 
@@ -69,7 +69,7 @@ Drag a window to a screen edge for a half, to a corner for a quarter, or to the 
 
 <img src="docs/media/menu.png" alt="The Tuck menu" width="300" align="right">
 
-The Tuck menu puts Snap Left, Snap Right, Fill Screen, and Restore Window one click away. More Layouts holds every other placement, and Restore Window returns the focused window to its saved frame. The menu also opens Settings and Check for Updates. Turn on **Show Tuck in Dock** in Settings → Options to keep Tuck in the Dock.
+The Tuck menu puts Snap Left, Snap Right, Fill Screen, and Restore Window one click away. More Layouts holds every other placement, and Restore Window returns the focused window to its saved frame. The menu also opens Settings and Check for Updates. Turn on **Show Tuck in Dock** in Settings → General to keep Tuck in the Dock.
 
 **Spaceman Mode** is an experimental menu option that tiles eligible windows in the visible Spaces on each display. The layout makes room when windows appear and grows back when they close or minimize. A minimized or hidden window keeps its place and returns to it when there is room. Spaceman adjusts splits when an app needs a larger window, and retries windows that didn't fit once space opens up. Drag or snap a tiled window yourself to float it for the rest of the session. Turning the mode off leaves windows where they are.
 
@@ -146,15 +146,15 @@ The icon is an ink Mac window with a sidebar docked on its left, on a paper tile
 
 ```sh
 # Development artifacts only; no installation, upload or notarization.
-TUCK_BUILD_NUMBER=24 TUCK_BUILD_PATH=/tmp/tuck-build bash scripts/release.sh --development --smoke build/candidate
+TUCK_BUILD_PATH=/tmp/tuck-build bash scripts/release.sh --development --smoke build/candidate
 (cd build/candidate && shasum -a 256 -c SHA256SUMS)
 # Bounded read-only sampling of an existing process, not an automatic launch.
 bash scripts/soak-sample.sh --pid PID --samples 120 --interval 5 --format json --output build/soak.json
 ```
 
-Production distribution requires a clean checkout, an explicit `TUCK_SIGN_IDENTITY='Developer ID Application: …'`, version and build overrides through `TUCK_VERSION` and `TUCK_BUILD_NUMBER`, and `scripts/release.sh --distribution`. Notarization is a separate, opt-in `--notarize --keychain-profile PROFILE` that submits to Apple; don't run it without release approval. Development builds are ad-hoc signed and must not replace an approved installed build just to run checks. Keep the previous signed build for rollback, quit Tuck before switching bundles, and check trust in the GUI after relaunch.
+Production distribution requires a clean checkout, an explicit `TUCK_SIGN_IDENTITY='Developer ID Application: …'`, version and build overrides through `TUCK_VERSION` and `TUCK_BUILD_NUMBER`, and `scripts/release.sh --distribution`. Distribution builds always contain arm64 and x86_64, and verification fails without both; development builds use this Mac’s architecture unless `TUCK_UNIVERSAL=1` is set. Notarization is a separate, opt-in `--notarize --keychain-profile PROFILE` that submits to Apple; don't run it without release approval. Development builds are ad-hoc signed and must not replace an approved installed build just to run checks. Keep the previous signed build for rollback, quit Tuck before switching bundles, and check trust in the GUI after relaunch.
 
-Automated checks do not cover physical shortcuts, real app and window states, multiple displays, permission recovery, Finder launch and upgrade, the login item, or long-running use. Check those by hand on a signed build before distributing it. CI packages artifacts without publishing them. Local checks do not imply CI or Apple notarization has passed.
+Automated checks do not cover physical shortcuts, real app and window states, multiple displays, permission recovery, Finder launch and upgrade, the login item, or long-running use. Check those by hand on a signed build before distributing it. This repository has no hosted CI, so run `swift test` and `bash Tests/Packaging/source-location.sh` before a release. Passing local checks does not mean Apple has notarized the build.
 
 ## License
 

@@ -114,6 +114,47 @@ final class SnapGeometryTests: XCTestCase {
         XCTAssertEqual(moved.minX, 110, accuracy: 0.01)
     }
 
+    /// Sorted by x as the app does, so the wrong fallback picks the left display.
+    private let sideBySide = [
+        Display(frame: CGRect(x: -1920, y: 0, width: 1920, height: 1080), visibleFrame: CGRect(x: -1920, y: 0, width: 1920, height: 1055)),
+        Display(frame: CGRect(x: 0, y: 0, width: 1440, height: 900), visibleFrame: CGRect(x: 0, y: 0, width: 1440, height: 870)),
+    ]
+
+    func testAWindowHangingOffTheBottomStaysWithItsOwnDisplay() {
+        let hanging = CGRect(x: 300, y: -560, width: 800, height: 700)
+        XCTAssertEqual(SnapGeometry.adjacent(window: hanging, displays: sideBySide, forward: true).maxX, -820)
+        XCTAssertEqual(SnapGeometry.displayIndex(for: hanging, among: sideBySide), 1)
+    }
+
+    func testDisplayIsTheLargestOverlapThenTheNearest() {
+        func index(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat = 400) -> Int? {
+            SnapGeometry.displayIndex(for: CGRect(x: x, y: y, width: width, height: 300), among: sideBySide)
+        }
+        XCTAssertEqual(index(-300, 100), 0)
+        XCTAssertEqual(index(-100, 100), 1)
+        // The center is above the right display, but only the left one shows any of it.
+        XCTAssertEqual(index(-350, 1000, 800), 0)
+        XCTAssertEqual(index(1700, 1200), 1, "off every display")
+        XCTAssertEqual(index(-2600, -900), 0, "off every display")
+        XCTAssertEqual(index(-200, 100), 0, "an even split keeps display order")
+        XCTAssertNil(SnapGeometry.displayIndex(for: .zero, among: []))
+    }
+
+    func testAWindowThatRefusesToShrinkMovesInsideWithoutResizing() {
+        let area = CGRect(x: 0, y: 40, width: 1440, height: 830)
+        func moved(_ x: CGFloat, _ y: CGFloat, _ width: CGFloat, _ height: CGFloat) -> CGRect? {
+            SnapGeometry.movedInside(CGRect(x: x, y: y, width: width, height: height), area: area)
+        }
+        // Right third of 1440 with a 1000 pt minimum, then a bottom half that stays 600 tall.
+        XCTAssertEqual(moved(960, 40, 1000, 830), CGRect(x: 440, y: 40, width: 1000, height: 830))
+        XCTAssertEqual(moved(0, -145, 1440, 600), CGRect(x: 0, y: 40, width: 1440, height: 600))
+        // Larger than the display: the top-left corner stays reachable.
+        XCTAssertEqual(moved(960, -200, 1600, 1070), CGRect(x: 0, y: -200, width: 1600, height: 1070))
+        XCTAssertNil(moved(720, 40, 720, 830))
+        XCTAssertNil(moved(723, 37, 720, 830), "within the placement tolerance")
+        XCTAssertNil(moved(0, -200, 1600, 1070), "already as far inside as it can be")
+    }
+
     func testUnsnapKeepsTheTopEdge() {
         let current = CGRect(x: 40, y: 10, width: 800, height: 500)
         let frame = SnapGeometry.unsnapped(current: current, originalSize: CGSize(width: 300, height: 200))

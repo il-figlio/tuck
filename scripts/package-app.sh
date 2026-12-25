@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 usage() {
   echo "Usage: $0 [--development|--distribution] [--dry-run|--validate] [destination.app]"
-  echo 'Environment: TUCK_SIGN_IDENTITY (development default: -; distribution: Developer ID Application: …), TUCK_VERSION, TUCK_BUILD_NUMBER, TUCK_BUILD_PATH, TUCK_UNIVERSAL (0 or 1)'
+  echo 'Environment: TUCK_SIGN_IDENTITY (development default: -; distribution: Developer ID Application: …), TUCK_VERSION, TUCK_BUILD_NUMBER, TUCK_BUILD_PATH, TUCK_UNIVERSAL (0 or 1; distribution is always universal)'
 }
 MODE=development
 DRY=0
@@ -49,16 +49,20 @@ fi
 SCRATCH="${TUCK_BUILD_PATH:-.build}"
 [[ "$SCRATCH" = /* ]] || SCRATCH="$ROOT/$SCRATCH"
 BUILD_ARGS=(--scratch-path "$SCRATCH")
-case "${TUCK_UNIVERSAL:-0}" in
+# A distribution build must run on both Apple silicon and Intel.
+DEFAULT_UNIVERSAL=0
+if [ "$MODE" = distribution ]; then DEFAULT_UNIVERSAL=1; fi
+UNIVERSAL="${TUCK_UNIVERSAL:-$DEFAULT_UNIVERSAL}"
+case "$UNIVERSAL" in
   1) BUILD_ARGS+=(--arch arm64 --arch x86_64) ;;
-  0) ;;
+  0) [ "$MODE" = development ] || fail 'Distribution builds must be universal; unset TUCK_UNIVERSAL.' ;;
   *) fail 'TUCK_UNIVERSAL must be 0 or 1.' ;;
 esac
 # Do not create scratch/output directories during validation.
 if [ "$MODE" = distribution ] && [[ "$SCRATCH" = "$ROOT/"* ]]; then
   git check-ignore -q "$SCRATCH/" || fail 'Distribution scratch path must be gitignored or outside this repository.'
 fi
-printf 'mode=%s\napp=%s\nversion=%s\nbuild=%s\ncommit=%s\ndirty=%s\nidentity=%s\nscratch=%s\n' "$MODE" "$APP" "$VERSION" "$BUILD" "$COMMIT" "$DIRTY" "$IDENTITY" "$SCRATCH"
+printf 'mode=%s\napp=%s\nversion=%s\nbuild=%s\ncommit=%s\ndirty=%s\nidentity=%s\nuniversal=%s\nscratch=%s\n' "$MODE" "$APP" "$VERSION" "$BUILD" "$COMMIT" "$DIRTY" "$IDENTITY" "$UNIVERSAL" "$SCRATCH"
 if [ "$MODE" = distribution ] && [[ "$APP" = "$ROOT/"* ]]; then
   git check-ignore -q "$APP/" || fail 'Distribution output must be gitignored or outside this repository.'
 fi

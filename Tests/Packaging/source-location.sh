@@ -49,3 +49,28 @@ grep -Fxq "commit=$head" "$work/accepted"
 touch "$src/untracked"
 check_development "$head" true
 check_distribution_refused 'requires a clean worktree'
+
+# Distribution is universal unless someone asks otherwise, and then it is refused.
+rm "$src/untracked"
+grep -Fxq 'universal=1' "$work/accepted"
+report="$(bash "$src/scripts/package-app.sh" --development --dry-run)"
+grep -Fxq 'universal=0' <<< "$report"
+TUCK_UNIVERSAL=0 check_distribution_refused 'must be universal'
+
+# Verification rejects a single-architecture distribution bundle on its own.
+app="$work/Fixture.app"
+mkdir -p "$app/Contents/MacOS"
+lipo /usr/bin/true -thin x86_64 -output "$app/Contents/MacOS/Tuck"
+cp "$app/Contents/MacOS/Tuck" "$app/Contents/MacOS/tuckctl"
+cp "$root/Support/Info.plist" "$app/Contents/Info.plist"
+for entry in 'TuckGitCommit string fixture' 'TuckGitDirty bool false' 'TuckBuildTimestamp string fixture' \
+             'TuckBuildMode string development'; do
+  /usr/libexec/PlistBuddy -c "Add :$entry" "$app/Contents/Info.plist"
+done
+bash "$root/scripts/verify-app.sh" --dry-run "$app" >/dev/null
+/usr/libexec/PlistBuddy -c 'Set :TuckBuildMode distribution' "$app/Contents/Info.plist"
+if bash "$root/scripts/verify-app.sh" --dry-run "$app" >"$work/rejected" 2>&1; then
+  echo 'Verification unexpectedly accepted a single-architecture distribution bundle.' >&2
+  exit 1
+fi
+grep -Fq 'Expected arm64 and x86_64' "$work/rejected"

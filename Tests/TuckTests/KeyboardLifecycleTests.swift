@@ -145,11 +145,32 @@ final class KeyboardLifecycleTests: XCTestCase {
     }
 
     func testRapidPhysicalCommandsAreNeverTimeDebounced() {
+        var router = ShortcutRouter()
         let presses = [false, false, true, false, true, false]
-        XCTAssertEqual(presses.filter { KeyboardInputPolicy.accepts(isRepeat: $0) }.count, 4)
-        // Identical consecutive commands and alternating commands follow the same
-        // rule; physical release/press is not an OS autorepeat.
-        XCTAssertTrue(KeyboardInputPolicy.accepts(isRepeat: false))
-        XCTAssertFalse(KeyboardInputPolicy.accepts(isRepeat: true))
+        let actions = presses.map { router.receive(keyCode: 123, isRepeat: $0, command: 1) }
+        // Physical release/press is not an OS autorepeat.
+        XCTAssertEqual(actions, [.deliver(1), .deliver(1), .consume, .deliver(1), .consume, .deliver(1)])
+    }
+
+    func testHeldShortcutNeverReachesTheFrontApp() {
+        var router = ShortcutRouter()
+        XCTAssertEqual(router.receive(keyCode: 8, isRepeat: false, command: 22), .deliver(22))
+        XCTAssertEqual(router.receive(keyCode: 8, isRepeat: true, command: 22), .consume)
+        // Option lifts first: the repeat no longer matches, and would read as Control-C.
+        XCTAssertEqual(router.receive(keyCode: 8, isRepeat: true, command: nil), .consume)
+        // Adding the modifiers to a key that is already held is not a press either.
+        router.reset()
+        XCTAssertEqual(router.receive(keyCode: 8, isRepeat: true, command: 22), .consume)
+    }
+
+    func testOrdinaryKeysAndTheirRepeatsPass() {
+        var router = ShortcutRouter()
+        XCTAssertEqual(router.receive(keyCode: 0, isRepeat: false, command: nil), .pass)
+        XCTAssertEqual(router.receive(keyCode: 0, isRepeat: true, command: nil), .pass)
+        // Pressing the shortcut's key again on its own ends the held shortcut.
+        _ = router.receive(keyCode: 8, isRepeat: false, command: 22)
+        XCTAssertEqual(router.receive(keyCode: 0, isRepeat: true, command: nil), .pass)
+        XCTAssertEqual(router.receive(keyCode: 8, isRepeat: false, command: nil), .pass)
+        XCTAssertEqual(router.receive(keyCode: 8, isRepeat: true, command: nil), .pass)
     }
 }

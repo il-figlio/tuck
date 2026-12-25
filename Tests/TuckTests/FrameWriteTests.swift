@@ -100,6 +100,33 @@ final class FrameWriteTests: XCTestCase {
         XCTAssertEqual(cancelled.result, false)
     }
 
+    func testLeavingFullScreenWaitsForTheWindowsOwnFrame() {
+        let full = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let own = CGRect(x: 200, y: 150, width: 800, height: 500)
+        func run(_ frames: [CGRect?], current: @escaping (Int) -> Bool = { _ in true }) -> (reads: Int, calls: Int, frame: CGRect?) {
+            var queue: [() -> Void] = [], reads = 0, calls = 0, result: CGRect?
+            FrameWrite.awaitWindowed(leaving: full, read: {
+                reads += 1
+                return frames[min(reads, frames.count) - 1]
+            }, schedule: { _, action in queue.append(action) }, isCurrent: { current(reads) }, then: {
+                calls += 1; result = $0
+            })
+            while !queue.isEmpty { queue.removeFirst()() }
+            return (reads, calls, result)
+        }
+        // Still full screen, flag cleared but not shrinking yet, animating, then settled.
+        let shrinking = CGRect(x: 90, y: 60, width: 1150, height: 720)
+        let left = run([nil, nil, full, full, shrinking, own, own])
+        XCTAssertEqual(left.reads, 7)
+        XCTAssertEqual(left.frame, own)
+        XCTAssertEqual(left.calls, 1)
+        let stuck = run([full])
+        XCTAssertNil(stuck.frame, "never report the full-screen frame")
+        XCTAssertEqual(stuck.calls, 1)
+        XCTAssertEqual(run([nil]).reads, 20, "2 s at 0.1 s")
+        XCTAssertEqual(run([nil, own], current: { $0 < 2 }).calls, 0, "a newer command replaces this one")
+    }
+
     func testAConstrainedMinimumStillFailsVerificationAfterOneRetry() {
         let minimum = CGFloat(900)
         var frame = large, reads = 0, retries = 0

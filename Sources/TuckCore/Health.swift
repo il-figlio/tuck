@@ -45,7 +45,7 @@ public struct SpacemanHealth: Codable, Equatable {
 public struct HealthSnapshot: Codable, Equatable {
     public let schemaVersion: Int
     public let pid: Int32
-    public let executablePath: String
+    public private(set) var executablePath: String
     public let version: String
     public let build: String
     public let commit: String
@@ -76,6 +76,14 @@ public struct HealthSnapshot: Codable, Equatable {
         self.commit = commit
         startedAt = now
         timestamp = now
+    }
+
+    /// For pasting into a public bug report: a home folder path names the account.
+    public func redacted(home: String) -> HealthSnapshot {
+        guard !home.isEmpty, executablePath.hasPrefix(home + "/") else { return self }
+        var copy = self
+        copy.executablePath = "~" + executablePath.dropFirst(home.count)
+        return copy
     }
 }
 

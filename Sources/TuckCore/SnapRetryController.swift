@@ -19,6 +19,9 @@ public final class SnapRetryController {
         return Ticket(key: key, generation: nextGeneration)
     }
 
+    /// Follow-up work on the same window, once `ticket` has finished.
+    public func begin(after ticket: Ticket) -> Ticket { begin(key: ticket.key) }
+
     public func isCurrent(_ ticket: Ticket) -> Bool {
         generations[ticket.key] == ticket.generation
     }

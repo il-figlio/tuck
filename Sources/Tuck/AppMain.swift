@@ -255,7 +255,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let first = SnapGeometry.frame(for: command.placement, visible: display.visibleFrame,
                                                margin: margin, fitTightly: tight)
                 if shortcutRepeat.receive(command: hotkeyID, window: id, at: keyboard.timestamp,
-                                          isAtFirstPlacement: first.map { near($0, current) } ?? false) {
+                                          isAtFirstPlacement: first.map {
+                                              near($0, current) || memory.isPlaced(id: id, pid: pid, frame: current, target: $0)
+                                          } ?? false) {
                     selected = alternate
                 }
             } else {
@@ -263,32 +265,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        switch selected.placement {
-        case .restore:
-            guard let id, let original = memory.frame(id: id, pid: pid) else { return }
-            spaceman.float(id, pid: pid)
-            memory.restore(window, from: current, to: original, id: id)
-        case .center:
-            let frame = SnapGeometry.centered(size: current.size, visible: display.visibleFrame, margin: margin, fitTightly: tight)
-            apply(window, id: id, pid: pid, from: current, to: frame)
-        case .nextDisplay:
-            apply(window, id: id, pid: pid, from: current, to: SnapGeometry.adjacent(window: current, displays: displays, forward: true))
-        case .previousDisplay:
-            apply(window, id: id, pid: pid, from: current, to: SnapGeometry.adjacent(window: current, displays: displays, forward: false))
-        default:
-            guard let frame = SnapGeometry.frame(for: selected.placement, visible: display.visibleFrame,
-                                                 margin: margin, fitTightly: tight) else { return }
-            HealthRuntime.shared.collector.recordPlacement(selected.hotkeyID)
-            apply(window, id: id, pid: pid, from: current, to: frame)
+        if selected.placement == .restore, id.flatMap({ memory.frame(id: $0, pid: pid) }) == nil { return }
+        guard let id, WindowAX.isFullScreen(window, windowID: id) else {
+            place(selected, window, id: id, pid: pid, from: current)
+            return
+        }
+        // Leave full screen first: the frame to restore later is the window's own.
+        WindowAX.leaveFullScreen(window, from: current, windowID: id) { [weak self] windowed in
+            self?.place(selected, window, id: id, pid: pid, from: windowed ?? current, remember: windowed != nil)
         }
     }
 
-    private func apply(_ window: AXUIElement, id: UInt32?, pid: pid_t, from: CGRect, to: CGRect) {
+    private func place(_ command: Command, _ window: AXUIElement, id: UInt32?, pid: pid_t, from current: CGRect,
+                       remember: Bool = true) {
+        let displays = WindowAX.displays()
+        guard let display = WindowAX.display(containing: current, among: displays) else { return }
+        let margin = CGFloat(model.settings.margin)
+        let tight = model.settings.fitTightly
+        func apply(to frame: CGRect) {
+            self.apply(window, id: id, pid: pid, from: current, to: frame, remember: remember)
+        }
+        switch command.placement {
+        case .restore:
+            guard let id, let original = memory.frame(id: id, pid: pid) else { return }
+            spaceman.float(id, pid: pid)
+            memory.restore(window, from: current, to: original, id: id, pid: pid)
+        case .center:
+            apply(to: SnapGeometry.centered(size: current.size, visible: display.visibleFrame, margin: margin, fitTightly: tight))
+        case .nextDisplay:
+            apply(to: SnapGeometry.adjacent(window: current, displays: displays, forward: true))
+        case .previousDisplay:
+            apply(to: SnapGeometry.adjacent(window: current, displays: displays, forward: false))
+        default:
+            guard let frame = SnapGeometry.frame(for: command.placement, visible: display.visibleFrame,
+                                                 margin: margin, fitTightly: tight) else { return }
+            HealthRuntime.shared.collector.recordPlacement(command.hotkeyID)
+            apply(to: frame)
+        }
+    }
+
+    private func apply(_ window: AXUIElement, id: UInt32?, pid: pid_t, from: CGRect, to: CGRect, remember: Bool) {
         if let id {
             spaceman.float(id, pid: pid)
-            memory.rememberFirst(id: id, pid: pid, frame: from)
+            if remember { memory.rememberFirst(id: id, pid: pid, frame: from) }
         }
-        WindowAX.setFrame(window, to, from: from, windowID: id)
+        WindowAX.setFrame(window, to, from: from, windowID: id) { [memory] frame, _ in
+            if let id { memory.settle(id: id, pid: pid, frame: frame, target: to) }
+        }
     }
 }
 

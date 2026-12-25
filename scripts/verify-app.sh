@@ -2,6 +2,7 @@
 set -euo pipefail
 usage() {
   echo "Usage: $0 [--dry-run|--validate] [--smoke] [--universal] [--gatekeeper] [--stapled] path/Tuck.app"
+  echo 'Distribution bundles must contain arm64 and x86_64; --universal requires the same of a development bundle.'
   echo '--smoke requires the nonwindow --smoke-check implementation; never falls back to launching the GUI.'
 }
 DRY=0; SMOKE=0; UNIVERSAL=0; GATEKEEPER=0; STAPLED=0; APP=
@@ -31,6 +32,7 @@ for KEY in CFBundleShortVersionString CFBundleVersion TuckGitCommit TuckGitDirty
 done
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$PLIST")" = Tuck ]
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = xyz.roguelitelabs.tuck ]
+if [ "$(/usr/libexec/PlistBuddy -c 'Print :TuckBuildMode' "$PLIST")" = distribution ]; then UNIVERSAL=1; fi
 if [ "$UNIVERSAL" = 1 ]; then
   for binary in "$EXE" "$CLI"; do
     lipo "$binary" -verify_arch arm64 && lipo "$binary" -verify_arch x86_64 || {

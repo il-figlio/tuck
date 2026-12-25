@@ -44,6 +44,7 @@ final class HotKeyCenter {
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var commands: [Shortcut: UInt32] = [:]
+    private var router = ShortcutRouter()
     private var keyboardTarget: pid_t?
     private var foldWithShiftOptionArrows = false
     private var tapTrusted = false
@@ -141,6 +142,7 @@ final class HotKeyCenter {
         if let source { CFRunLoopRemoveSource(KeyboardRunLoop.shared.runLoop, source, .commonModes) }
         tap = nil
         source = nil
+        router.reset()
     }
 
     private func installOrRecoverTap() -> Bool {
@@ -178,6 +180,7 @@ final class HotKeyCenter {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
             // Recovery cannot wait for main. Recheck trust without prompting;
             // never blindly re-enable after permission has been revoked.
+            router.reset()
             tapTrusted = WindowAX.isTrusted(prompt: false)
             if tapTrusted, let tap, CFMachPortIsValid(tap) {
                 CGEvent.tapEnable(tap: tap, enable: true)
@@ -189,18 +192,20 @@ final class HotKeyCenter {
             }
             return Unmanaged.passUnretained(event)
         }
-        guard tapTrusted, let target = keyboardTarget, type == .keyDown,
-              KeyboardInputPolicy.accepts(isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
-        else { return Unmanaged.passUnretained(event) }
+        guard tapTrusted, type == .keyDown else { return Unmanaged.passUnretained(event) }
         let keyCode = UInt32(clamping: event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
         let mods = ShortcutMatch.carbonModifiers(control: flags.contains(.maskControl),
             option: flags.contains(.maskAlternate), shift: flags.contains(.maskShift), command: flags.contains(.maskCommand))
-        var id = commands[Shortcut(keyCode: keyCode, carbonModifiers: mods)]
-        if id == nil, foldWithShiftOptionArrows, mods == CarbonMod.shift | CarbonMod.option {
-            id = [123: 201, 124: 202, 125: 203, 126: 204][keyCode]
+        var match = keyboardTarget == nil ? nil : commands[Shortcut(keyCode: keyCode, carbonModifiers: mods)]
+        if match == nil, keyboardTarget != nil, foldWithShiftOptionArrows, mods == CarbonMod.shift | CarbonMod.option {
+            match = [123: 201, 124: 202, 125: 203, 126: 204][keyCode]
         }
-        guard let id else { return Unmanaged.passUnretained(event) }
+        let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
+        let action = router.receive(keyCode: keyCode, isRepeat: isRepeat, command: match)
+        guard case .deliver(let id) = action, let target = keyboardTarget else {
+            return action == .pass ? Unmanaged.passUnretained(event) : nil
+        }
         let ticket = generation
         let timestamp = ProcessInfo.processInfo.systemUptime
         DispatchQueue.main.async { [weak self] in
@@ -282,7 +287,12 @@ final class HotKeyCenter {
             let first = center.receive(type: .keyDown, event: event) == nil
             let second = center.receive(type: .keyDown, event: event) == nil
             event.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
-            let repeatPassed = center.receive(type: .keyDown, event: event) != nil
+            let repeatConsumed = center.receive(type: .keyDown, event: event) == nil
+            event.flags = [.maskControl]
+            let liftedRepeatConsumed = center.receive(type: .keyDown, event: event) == nil
+            event.setIntegerValueField(.keyboardEventKeycode, value: 124)
+            let otherRepeatPassed = center.receive(type: .keyDown, event: event) != nil
+            event.setIntegerValueField(.keyboardEventKeycode, value: 123)
             event.setIntegerValueField(.keyboardEventAutorepeat, value: 0)
             event.flags = [.maskShift, .maskAlternate]
             let defaultFoldPassed = center.receive(type: .keyDown, event: event) != nil
@@ -294,7 +304,8 @@ final class HotKeyCenter {
             let blockedBindingPassed = center.receive(type: .keyDown, event: event) != nil
             event.flags = [.maskControl, .maskAlternate]
             let blockedDefaultPassed = center.receive(type: .keyDown, event: event) != nil
-            routed = first && second && repeatPassed && defaultFoldPassed && optedInFoldConsumed
+            routed = first && second && repeatConsumed && liftedRepeatConsumed && otherRepeatPassed
+                && defaultFoldPassed && optedInFoldConsumed
                 && customBindingConsumed && blockedBindingPassed && blockedDefaultPassed
             completed.signal()
         }

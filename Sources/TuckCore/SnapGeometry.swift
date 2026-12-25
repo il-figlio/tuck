@@ -98,19 +98,45 @@ public enum SnapGeometry {
     public static func restored(_ frame: CGRect, displays: [Display]) -> CGRect? {
         let areas = displays.map(\.visibleFrame).filter { !$0.isEmpty }
         if areas.contains(where: { $0.contains(frame) }) { return frame }
-        func distance(_ area: CGRect) -> CGFloat {
-            let dx = max(area.minX - frame.midX, frame.midX - area.maxX, 0)
-            let dy = max(area.minY - frame.midY, frame.midY - area.maxY, 0)
-            return dx * dx + dy * dy
-        }
-        guard let nearest = areas.min(by: { distance($0) < distance($1) }) else { return nil }
+        guard let nearest = areas.min(by: { distance(from: frame, to: $0) < distance(from: frame, to: $1) }) else { return nil }
         return fitted(frame, in: nearest)
     }
 
+    /// The display a window belongs to: the one showing most of it, or the nearest
+    /// when it is off every display.
+    public static func displayIndex(for window: CGRect, among displays: [Display]) -> Int? {
+        func overlap(_ index: Int) -> CGFloat {
+            let shared = displays[index].frame.intersection(window)
+            return shared.isNull ? 0 : shared.width * shared.height
+        }
+        return displays.indices.max { a, b in
+            let (first, second) = (overlap(a), overlap(b))
+            if first != second { return first < second }
+            let (farther, nearer) = (distance(from: window, to: displays[a].frame), distance(from: window, to: displays[b].frame))
+            return farther != nearer ? farther > nearer : a > b
+        }
+    }
+
+    /// Squared distance from the window's center to the area, zero inside it.
+    private static func distance(from window: CGRect, to area: CGRect) -> CGFloat {
+        let dx = max(area.minX - window.midX, window.midX - area.maxX, 0)
+        let dy = max(area.minY - window.midY, window.midY - area.maxY, 0)
+        return dx * dx + dy * dy
+    }
+
+    /// Moves a window that kept a larger size than requested back inside `area`,
+    /// without resizing it. One that is larger than the area keeps its top-left
+    /// corner in view. Nil when it overhangs by no more than a placed window may.
+    public static func movedInside(_ window: CGRect, area: CGRect, tolerance: CGFloat = 4) -> CGRect? {
+        guard !area.insetBy(dx: -tolerance, dy: -tolerance).contains(window) else { return nil }
+        var moved = window
+        moved.origin.x = max(min(window.minX, area.maxX - window.width), area.minX)
+        moved.origin.y = min(max(window.minY, area.minY), area.maxY - window.height)
+        return moved.origin == window.origin ? nil : moved
+    }
+
     public static func adjacent(window: CGRect, displays: [Display], forward: Bool) -> CGRect {
-        guard !displays.isEmpty else { return window }
-        let center = CGPoint(x: window.midX, y: window.midY)
-        let index = displays.firstIndex { $0.frame.contains(center) } ?? 0
+        guard let index = displayIndex(for: window, among: displays) else { return window }
         let step = forward ? 1 : displays.count - 1
         let next = displays[(index + step) % displays.count]
         let source = displays[index].visibleFrame

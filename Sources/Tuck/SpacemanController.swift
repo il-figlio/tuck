@@ -369,6 +369,7 @@ final class SpacemanController: NSObject {
                SpacemanLayout.matches(entry.frame, target) || tiles[id] == target {
                 tiles[id] = target
                 lastFrames[id] = entry.frame
+                memory.settle(id: id, pid: entry.pid, frame: entry.frame, target: target)
                 continue
             }
             pending[id] = Placement(window: window, before: entry.frame, target: target, display: request.display,
@@ -467,6 +468,7 @@ final class SpacemanController: NSObject {
                 if let entry = visible[id], entry.pid == placement.window.pid,
                    SpacemanLayout.fits(entry.frame, in: placement.target, gap: placement.gap) {
                     memory.rememberFirst(id: id, pid: entry.pid, frame: placement.before)
+                    memory.settle(id: id, pid: entry.pid, frame: entry.frame, target: placement.target)
                     tiles[id] = placement.target
                     lastFrames[id] = entry.frame
                     pending[id] = nil

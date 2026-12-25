@@ -53,6 +53,31 @@ public enum FrameWrite {
         poll()
     }
 
+    /// Polls after a window leaves full screen until `read` returns the same frame
+    /// twice in a row, then calls `then` with it, or with nil at the limit. `read`
+    /// returns nil while the window is still full screen. Never calls `then` once
+    /// `isCurrent` turns false.
+    public static func awaitWindowed(leaving fullScreen: CGRect, read: @escaping () -> CGRect?,
+                                     limit: TimeInterval = 2, interval: TimeInterval = 0.1,
+                                     schedule: @escaping (TimeInterval, @escaping () -> Void) -> Void,
+                                     isCurrent: @escaping () -> Bool, then: @escaping (CGRect?) -> Void) {
+        var remaining = max(1, Int((limit / interval).rounded()))
+        var previous: CGRect?
+        func poll() {
+            schedule(interval) {
+                guard isCurrent() else { return }
+                remaining -= 1
+                // The flag can clear before the window starts to shrink.
+                let frame = read().flatMap { matches($0, fullScreen) ? nil : $0 }
+                if let frame, let previous, matches(frame, previous) { then(frame); return }
+                if remaining == 0 { then(nil); return }
+                previous = frame
+                poll()
+            }
+        }
+        poll()
+    }
+
     /// `settle`, when given, delays the size write after a move whose target size
     /// would not fit at the window's current origin. `completion` runs after the
     /// last write, immediately or after `settle`.

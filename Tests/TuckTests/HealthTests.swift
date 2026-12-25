@@ -46,6 +46,17 @@ final class HealthTests: XCTestCase {
             version: "1.0", build: "2", commit: "abc123", now: date ?? now), now: { self.now })
     }
 
+    func testSharedDiagnosticsHideTheHomeFolder() {
+        func path(_ executable: String, home: String = "/Users/someone") -> String {
+            HealthSnapshot(pid: 1, executablePath: executable, version: "1", build: "1", commit: "a")
+                .redacted(home: home).executablePath
+        }
+        XCTAssertEqual(path("/Users/someone/Applications/Tuck.app/Contents/MacOS/Tuck"), "~/Applications/Tuck.app/Contents/MacOS/Tuck")
+        XCTAssertEqual(path("/Applications/Tuck.app/Contents/MacOS/Tuck"), "/Applications/Tuck.app/Contents/MacOS/Tuck")
+        XCTAssertEqual(path("/Users/someone-else/Tuck"), "/Users/someone-else/Tuck")
+        XCTAssertEqual(path("/Applications/Tuck", home: ""), "/Applications/Tuck")
+    }
+
     func testMissingAndCorruptAreActionable() throws {
         let missing = HealthDoctor.inspect(store: store, now: now, isAlive: { _ in true })
         XCTAssertEqual(missing.status, .missing)

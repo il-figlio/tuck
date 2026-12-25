@@ -268,8 +268,41 @@ enum WindowAX {
         retries.cancel(key: "w\(windowID)")
     }
 
+    private static var fullScreenExits: [UInt32: (work: SnapRetryController.Ticket, fullScreen: CGRect)] = [:]
+
+    /// True until a window leaving full screen has settled, so a second command
+    /// never mistakes a frame from the exit animation for the window's own.
+    static func isFullScreen(_ element: AXUIElement, windowID: UInt32?) -> Bool {
+        if let exit = windowID.flatMap({ fullScreenExits[$0] }), isCurrent(exit.work) { return true }
+        return boolAttribute(element, "AXFullScreen") == true
+    }
+
+    /// Calls `then` with the settled windowed frame, or nil if it never settled.
+    static func leaveFullScreen(_ element: AXUIElement, from current: CGRect, windowID id: UInt32,
+                                then: @escaping (CGRect?) -> Void) {
+        precondition(Thread.isMainThread)
+        // A second command during the exit reads a frame from its animation.
+        let fullScreen = fullScreenExits[id].flatMap { isCurrent($0.work) ? $0.fullScreen : nil } ?? current
+        let work = beginSnap(element, knownID: id)
+        fullScreenExits[id] = (work, fullScreen)
+        AXUIElementSetAttributeValue(element, "AXFullScreen" as CFString, kCFBooleanFalse)
+        FrameWrite.awaitWindowed(leaving: fullScreen, read: {
+            guard boolAttribute(element, "AXFullScreen") != true, let onScreen = onScreenFrame(id),
+                  let frame = frame(of: element, nil), FrameWrite.matches(frame, onScreen) else { return nil }
+            return frame
+        }, schedule: { delay, action in
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: action)
+        }, isCurrent: { isCurrent(work) }, then: { frame in
+            retries.finish(work)
+            fullScreenExits[id] = nil
+            then(frame)
+        })
+    }
+
+    /// `onSettled` receives the frame the window came to rest at and whether that is
+    /// the requested placement. It is not called for cancelled or unreadable snaps.
     static func setFrame(_ element: AXUIElement, _ wanted: CGRect, from current: CGRect? = nil,
-                         windowID knownID: UInt32? = nil, onVerified: (() -> Void)? = nil) {
+                         windowID knownID: UInt32? = nil, onSettled: ((CGRect, Bool) -> Void)? = nil) {
         precondition(Thread.isMainThread)
         let observation = Observation()
         guard isTrusted(prompt: false) else {
@@ -286,7 +319,7 @@ enum WindowAX {
                     observation.record(.setFrame, observation.failure ?? .failed)
                     return
                 }
-                watch(element, rect, work, observation, onVerified: onVerified)
+                watch(element, rect, work, observation, onSettled: onSettled)
             }
             var wrote = false
             apply(element, rect, from: frame, observation, settle: { size in
@@ -339,7 +372,7 @@ enum WindowAX {
 
     private static func watch(_ element: AXUIElement, _ wanted: CGRect,
                               _ work: SnapRetryController.Ticket, _ observation: Observation,
-                              onVerified: (() -> Void)?) {
+                              onSettled: ((CGRect, Bool) -> Void)?) {
         var observed: CGRect?
         var beforeRetry: CGRect?
         retries.watch(work, schedule: { delay, action in
@@ -363,14 +396,42 @@ enum WindowAX {
             if !finished && observation.scopeBlocked { done() }
         }, completion: { result in
             switch result {
-            case .matched:
-                observation.record(.setFrame, .success)
-                onVerified?()
+            case .matched, .mismatched:
+                guard let observed else { observation.record(.setFrame, observation.failure ?? .failed); return }
+                keepOnDisplay(element, observed, wanted, retries.begin(after: work), observation,
+                              placed: result == .matched, onSettled: onSettled)
             case .cancelled: observation.record(.setFrame, .cancelled)
-            case .mismatched, .unavailable:
-                observation.record(.setFrame, observation.failure ?? .failed)
+            case .unavailable: observation.record(.setFrame, observation.failure ?? .failed)
             }
         })
+    }
+
+    /// An app may keep a size larger than the one requested. Leave that size alone,
+    /// but bring the window back inside the display the snap was for.
+    private static func keepOnDisplay(_ element: AXUIElement, _ observed: CGRect, _ wanted: CGRect,
+                                      _ work: SnapRetryController.Ticket, _ observation: Observation,
+                                      placed: Bool, onSettled: ((CGRect, Bool) -> Void)?) {
+        func finish(_ frame: CGRect?) {
+            retries.finish(work)
+            observation.record(.setFrame, placed ? .success : observation.failure ?? .failed)
+            if let frame { onSettled?(frame, placed) }
+        }
+        func bringInside() {
+            guard let area = display(containing: wanted, among: displays())?.visibleFrame,
+                  let inside = SnapGeometry.movedInside(observed, area: area) else { finish(observed); return }
+            apply(element, inside, from: observed, observation)
+            awaitMove(element, inside, work) { current in
+                guard current else { observation.record(.setFrame, .cancelled); return }
+                finish(frame(of: element, observation))
+            }
+        }
+        if placed { bringInside(); return }
+        // A mismatched window may still be moving. Act only on one that has stopped.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            guard isCurrent(work) else { observation.record(.setFrame, .cancelled); return }
+            guard let now = frame(of: element, observation), FrameWrite.matches(now, observed) else { finish(nil); return }
+            bringInside()
+        }
     }
 
     private static func integral(_ rect: CGRect) -> CGRect {
@@ -463,8 +524,7 @@ enum WindowAX {
     }
 
     static func display(containing frame: CGRect, among displays: [Display]) -> Display? {
-        let center = CGPoint(x: frame.midX, y: frame.midY)
-        return displays.first { $0.frame.contains(center) } ?? displays.first
+        SnapGeometry.displayIndex(for: frame, among: displays).map { displays[$0] }
     }
 
     private static func isSnapable(_ element: AXUIElement) -> Bool {

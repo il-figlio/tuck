@@ -4,7 +4,7 @@ The layout gallery is rendered from the app's own SwiftUI views and needs no per
 
 ## Setup
 
-- A signed, notarized Tuck (build 21 or later), Accessibility on, default settings (`tuckctl reset` after saving `tuckctl show --json`, restore afterwards).
+- A signed, notarized Tuck (build 21 or later), Accessibility on, default settings (save `tuckctl show --json` first and restore it afterwards; `tuckctl reset` restores only the shortcuts, so set margins and switches back by hand).
 - A plain desktop picture, Dock hidden, menu bar clean, light appearance. Repeat the stills in dark appearance.
 - Two windows opened for the demo only: TextEdit with a short document and Finder on Applications. Never use personal windows.
 - Display at a standard 16:10 size (1440×900 points) so the frames read well on a web page.
