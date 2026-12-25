@@ -6,7 +6,7 @@ Tuck is a menu-bar window manager for macOS. Press a shortcut, pick a layout fro
 
 ## Install
 
-Tuck requires macOS 14 or later. **Tuck 1.0.0** is signed with Developer ID and notarized by Apple.
+Tuck requires macOS 14 or later. **Tuck 1.0.1** is signed with Developer ID and notarized by Apple.
 
 1. Download `Tuck.zip` and `SHA256SUMS` from the [latest release](https://github.com/il-figlio/tuck/releases/latest). Compare `shasum -a 256 Tuck.zip` with the `Tuck.zip` line in `SHA256SUMS`, then unzip it.
 2. Move Tuck to Applications in Finder, then open it.
